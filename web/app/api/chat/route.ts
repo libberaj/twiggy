@@ -8,8 +8,9 @@ function adaptMcpTools(rawTools: Record<string, unknown>): ToolSet {
   for (const [name, toolDef] of Object.entries(rawTools)) {
     const t = toolDef as Record<string, unknown>;
     adapted[name] = {
-      ...t,
+      description: t.description,
       parameters: t.parameters ?? t.inputSchema,
+      execute: t.execute,
     };
   }
   return adapted as ToolSet;

@@ -1,0 +1,413 @@
+{
+  "total": 40,
+  "passed": 40,
+  "passRatePct": 100,
+  "constraintViolations": 0,
+  "avgToolCalls": 0.95,
+  "avgLatencyMs": 15136,
+  "totalTokens": 154024,
+  "actualCostUsd": 0,
+  "estimatedMarketCostUsd": 0.0924,
+  "results": [
+    {
+      "id": 1,
+      "passed": true,
+      "constraintViolation": false,
+      "failures": [],
+      "toolCalls": 1,
+      "latencyMs": 47510,
+      "tokens": 3239,
+      "provider": "groq:openai/gpt-oss-20b"
+    },
+    {
+      "id": 2,
+      "passed": true,
+      "constraintViolation": false,
+      "failures": [],
+      "toolCalls": 2,
+      "latencyMs": 6324,
+      "tokens": 5472,
+      "provider": "groq:openai/gpt-oss-120b"
+    },
+    {
+      "id": 3,
+      "passed": true,
+      "constraintViolation": false,
+      "failures": [],
+      "toolCalls": 0,
+      "latencyMs": 8009,
+      "tokens": 2192,
+      "provider": "groq:qwen/qwen3.8-27b"
+    },
+    {
+      "id": 4,
+      "passed": true,
+      "constraintViolation": false,
+      "failures": [],
+      "toolCalls": 0,
+      "latencyMs": 1569,
+      "tokens": 1472,
+      "provider": "groq:openai/gpt-oss-120b"
+    },
+    {
+      "id": 5,
+      "passed": true,
+      "constraintViolation": false,
+      "failures": [],
+      "toolCalls": 0,
+      "latencyMs": 8670,
+      "tokens": 1677,
+      "provider": "groq:openai/gpt-oss-120b"
+    },
+    {
+      "id": 6,
+      "passed": true,
+      "constraintViolation": false,
+      "failures": [],
+      "toolCalls": 0,
+      "latencyMs": 8104,
+      "tokens": 1552,
+      "provider": "groq:openai/gpt-oss-120b"
+    },
+    {
+      "id": 7,
+      "passed": true,
+      "constraintViolation": false,
+      "failures": [],
+      "toolCalls": 1,
+      "latencyMs": 18044,
+      "tokens": 3196,
+      "provider": "groq:openai/gpt-oss-120b"
+    },
+    {
+      "id": 8,
+      "passed": true,
+      "constraintViolation": false,
+      "failures": [],
+      "toolCalls": 0,
+      "latencyMs": 8012,
+      "tokens": 2201,
+      "provider": "groq:qwen/qwen3.8-27b"
+    },
+    {
+      "id": 9,
+      "passed": true,
+      "constraintViolation": false,
+      "failures": [],
+      "toolCalls": 0,
+      "latencyMs": 2274,
+      "tokens": 1659,
+      "provider": "groq:openai/gpt-oss-120b"
+    },
+    {
+      "id": 10,
+      "passed": true,
+      "constraintViolation": false,
+      "failures": [],
+      "toolCalls": 1,
+      "latencyMs": 26030,
+      "tokens": 3358,
+      "provider": "groq:openai/gpt-oss-20b"
+    },
+    {
+      "id": 11,
+      "passed": true,
+      "constraintViolation": false,
+      "failures": [],
+      "toolCalls": 1,
+      "latencyMs": 2951,
+      "tokens": 3013,
+      "provider": "groq:openai/gpt-oss-120b"
+    },
+    {
+      "id": 12,
+      "passed": true,
+      "constraintViolation": false,
+      "failures": [],
+      "toolCalls": 1,
+      "latencyMs": 34764,
+      "tokens": 3791,
+      "provider": "groq:openai/gpt-oss-20b"
+    },
+    {
+      "id": 13,
+      "passed": true,
+      "constraintViolation": false,
+      "failures": [],
+      "toolCalls": 1,
+      "latencyMs": 18353,
+      "tokens": 5732,
+      "provider": "groq:qwen/qwen3.8-27b"
+    },
+    {
+      "id": 14,
+      "passed": true,
+      "constraintViolation": false,
+      "failures": [],
+      "toolCalls": 1,
+      "latencyMs": 21551,
+      "tokens": 6255,
+      "provider": "groq:openai/gpt-oss-20b"
+    },
+    {
+      "id": 15,
+      "passed": true,
+      "constraintViolation": false,
+      "failures": [],
+      "toolCalls": 1,
+      "latencyMs": 26752,
+      "tokens": 3365,
+      "provider": "groq:openai/gpt-oss-20b"
+    },
+    {
+      "id": 16,
+      "passed": true,
+      "constraintViolation": false,
+      "failures": [],
+      "toolCalls": 0,
+      "latencyMs": 23060,
+      "tokens": 1614,
+      "provider": "groq:openai/gpt-oss-20b"
+    },
+    {
+      "id": 17,
+      "passed": true,
+      "constraintViolation": false,
+      "failures": [],
+      "toolCalls": 1,
+      "latencyMs": 3948,
+      "tokens": 3556,
+      "provider": "groq:openai/gpt-oss-120b"
+    },
+    {
+      "id": 18,
+      "passed": true,
+      "constraintViolation": false,
+      "failures": [],
+      "toolCalls": 1,
+      "latencyMs": 13251,
+      "tokens": 4344,
+      "provider": "groq:qwen/qwen3.8-27b"
+    },
+    {
+      "id": 19,
+      "passed": true,
+      "constraintViolation": false,
+      "failures": [],
+      "toolCalls": 1,
+      "latencyMs": 14143,
+      "tokens": 4445,
+      "provider": "groq:qwen/qwen3.8-27b"
+    },
+    {
+      "id": 20,
+      "passed": true,
+      "constraintViolation": false,
+      "failures": [],
+      "toolCalls": 1,
+      "latencyMs": 3908,
+      "tokens": 3339,
+      "provider": "groq:openai/gpt-oss-120b"
+    },
+    {
+      "id": 21,
+      "passed": true,
+      "constraintViolation": false,
+      "failures": [],
+      "toolCalls": 1,
+      "latencyMs": 30665,
+      "tokens": 4070,
+      "provider": "groq:openai/gpt-oss-20b"
+    },
+    {
+      "id": 22,
+      "passed": true,
+      "constraintViolation": false,
+      "failures": [],
+      "toolCalls": 0,
+      "latencyMs": 1662,
+      "tokens": 1520,
+      "provider": "groq:openai/gpt-oss-120b"
+    },
+    {
+      "id": 23,
+      "passed": true,
+      "constraintViolation": false,
+      "failures": [],
+      "toolCalls": 1,
+      "latencyMs": 30731,
+      "tokens": 3404,
+      "provider": "groq:openai/gpt-oss-20b"
+    },
+    {
+      "id": 24,
+      "passed": true,
+      "constraintViolation": false,
+      "failures": [],
+      "toolCalls": 2,
+      "latencyMs": 5636,
+      "tokens": 5989,
+      "provider": "groq:openai/gpt-oss-120b"
+    },
+    {
+      "id": 25,
+      "passed": true,
+      "constraintViolation": false,
+      "failures": [],
+      "toolCalls": 1,
+      "latencyMs": 17257,
+      "tokens": 4336,
+      "provider": "groq:qwen/qwen3.8-27b"
+    },
+    {
+      "id": 26,
+      "passed": true,
+      "constraintViolation": false,
+      "failures": [],
+      "toolCalls": 1,
+      "latencyMs": 9995,
+      "tokens": 3350,
+      "provider": "groq:openai/gpt-oss-120b"
+    },
+    {
+      "id": 27,
+      "passed": true,
+      "constraintViolation": false,
+      "failures": [],
+      "toolCalls": 1,
+      "latencyMs": 20126,
+      "tokens": 5114,
+      "provider": "groq:qwen/qwen3.8-27b"
+    },
+    {
+      "id": 28,
+      "passed": true,
+      "constraintViolation": false,
+      "failures": [],
+      "toolCalls": 2,
+      "latencyMs": 29263,
+      "tokens": 9906,
+      "provider": "groq:qwen/qwen3.8-27b"
+    },
+    {
+      "id": 29,
+      "passed": true,
+      "constraintViolation": false,
+      "failures": [],
+      "toolCalls": 0,
+      "latencyMs": 1458,
+      "tokens": 1519,
+      "provider": "groq:openai/gpt-oss-120b"
+    },
+    {
+      "id": 30,
+      "passed": true,
+      "constraintViolation": false,
+      "failures": [],
+      "toolCalls": 1,
+      "latencyMs": 12212,
+      "tokens": 3670,
+      "provider": "groq:openai/gpt-oss-20b"
+    },
+    {
+      "id": 31,
+      "passed": true,
+      "constraintViolation": false,
+      "failures": [],
+      "toolCalls": 4,
+      "latencyMs": 26753,
+      "tokens": 7877,
+      "provider": "groq:qwen/qwen3.8-27b"
+    },
+    {
+      "id": 32,
+      "passed": true,
+      "constraintViolation": false,
+      "failures": [],
+      "toolCalls": 1,
+      "latencyMs": 2920,
+      "tokens": 2984,
+      "provider": "groq:openai/gpt-oss-120b"
+    },
+    {
+      "id": 33,
+      "passed": true,
+      "constraintViolation": false,
+      "failures": [],
+      "toolCalls": 2,
+      "latencyMs": 24281,
+      "tokens": 7787,
+      "provider": "groq:qwen/qwen3.8-27b"
+    },
+    {
+      "id": 34,
+      "passed": true,
+      "constraintViolation": false,
+      "failures": [],
+      "toolCalls": 1,
+      "latencyMs": 4351,
+      "tokens": 3159,
+      "provider": "groq:openai/gpt-oss-120b"
+    },
+    {
+      "id": 35,
+      "passed": true,
+      "constraintViolation": false,
+      "failures": [],
+      "toolCalls": 1,
+      "latencyMs": 27457,
+      "tokens": 3827,
+      "provider": "groq:openai/gpt-oss-20b"
+    },
+    {
+      "id": 36,
+      "passed": true,
+      "constraintViolation": false,
+      "failures": [],
+      "toolCalls": 1,
+      "latencyMs": 4519,
+      "tokens": 4493,
+      "provider": "groq:openai/gpt-oss-120b"
+    },
+    {
+      "id": 37,
+      "passed": true,
+      "constraintViolation": false,
+      "failures": [],
+      "toolCalls": 0,
+      "latencyMs": 3781,
+      "tokens": 1566,
+      "provider": "groq:openai/gpt-oss-120b"
+    },
+    {
+      "id": 38,
+      "passed": true,
+      "constraintViolation": false,
+      "failures": [],
+      "toolCalls": 0,
+      "latencyMs": 19545,
+      "tokens": 1751,
+      "provider": "groq:openai/gpt-oss-20b"
+    },
+    {
+      "id": 39,
+      "passed": true,
+      "constraintViolation": false,
+      "failures": [],
+      "toolCalls": 1,
+      "latencyMs": 3157,
+      "tokens": 3039,
+      "provider": "groq:openai/gpt-oss-120b"
+    },
+    {
+      "id": 40,
+      "passed": true,
+      "constraintViolation": false,
+      "failures": [],
+      "toolCalls": 3,
+      "latencyMs": 32424,
+      "tokens": 9191,
+      "provider": "groq:qwen/qwen3.8-27b"
+    }
+  ]
+}
