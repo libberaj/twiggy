@@ -14,8 +14,8 @@ import { getIstMealContext } from "@/lib/mealTime";
 
 const QUICK_PROMPTS = [
   "Order something spicy under ₹300 arriving in 30 mins",
-  "bhai kuch spicy veg under 300 bhej do",
   "Show me South Indian spots near me",
+  "Suggest a light meal for right now",
 ];
 
 export function ChatPanel({
@@ -65,7 +65,7 @@ export function ChatPanel({
       return;
     }
     const rec = new SpeechRec();
-    rec.lang = "en-IN";
+    rec.lang = "en-US";
     rec.interimResults = false;
     setListening(true);
     rec.onresult = (ev: any) => {
@@ -124,7 +124,7 @@ export function ChatPanel({
         {messages.length === 0 && (
           <Card className="bg-card/60">
             <CardContent className="p-4 text-sm">
-              <p className="mb-2.5 font-medium">Try asking Genie (English or Hinglish):</p>
+              <p className="mb-2.5 font-medium">Try asking Genie:</p>
               <div className="flex flex-wrap gap-2">
                 {QUICK_PROMPTS.map((q) => (
                   <Button
@@ -191,7 +191,7 @@ export function ChatPanel({
         <Input
           value={input}
           onChange={onInputChange}
-          placeholder="Order food, edit cart, or speak in Hinglish..."
+          placeholder="Order food, edit cart, or ask Genie..."
           className="flex-1"
         />
         <Button type="submit" disabled={isLoading || !input.trim()} size="icon">

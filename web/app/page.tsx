@@ -21,7 +21,42 @@ export default function HomePage() {
   const [cart, setCart] = useState<CartView | null>(null);
   const [orders, setOrders] = useState<OrderView[]>([]);
   const [voiceOutput, setVoiceOutput] = useState(false);
+  const voiceOutputRef = useRef(false);
   const lastSpokenIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    voiceOutputRef.current = voiceOutput;
+    if (!voiceOutput && typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+  }, [voiceOutput]);
+
+  useEffect(() => {
+    return () => {
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
+
+  function speakCleanReply(rawText: string) {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    const clean = rawText
+      .replace(/[*_`#>]/g, "")
+      .replace(/₹\s*(\d+)/g, "$1 rupees")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!clean) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(clean);
+    const voices = window.speechSynthesis.getVoices();
+    const preferred =
+      voices.find((v) => /natural|online|google/i.test(v.name) && /^en/i.test(v.lang)) ??
+      voices.find((v) => /^en/i.test(v.lang));
+    if (preferred) utterance.voice = preferred;
+    utterance.rate = 1.03;
+    window.speechSynthesis.speak(utterance);
+  }
 
   const refreshSidebar = useCallback(async () => {
     if (!token) return;
@@ -62,12 +97,9 @@ export default function HomePage() {
       headers: chatHeaders,
       onFinish: (message) => {
         refreshSidebar();
-        if (voiceOutput && message.content && message.id !== lastSpokenIdRef.current) {
+        if (voiceOutputRef.current && message.content && message.id !== lastSpokenIdRef.current) {
           lastSpokenIdRef.current = message.id;
-          if (typeof window !== "undefined" && "speechSynthesis" in window) {
-            window.speechSynthesis.cancel();
-            window.speechSynthesis.speak(new SpeechSynthesisUtterance(message.content));
-          }
+          speakCleanReply(message.content);
         }
       },
     });
@@ -98,7 +130,16 @@ export default function HomePage() {
         isLoading={isLoading}
         error={error}
         voiceOutput={voiceOutput}
-        onToggleVoiceOutput={() => setVoiceOutput((v) => !v)}
+        onToggleVoiceOutput={() => {
+          setVoiceOutput((prev) => {
+            const next = !prev;
+            voiceOutputRef.current = next;
+            if (!next && typeof window !== "undefined" && "speechSynthesis" in window) {
+              window.speechSynthesis.cancel();
+            }
+            return next;
+          });
+        }}
         onSignOut={() => {
           window.localStorage.removeItem("twiggy_token");
           setToken(null);
