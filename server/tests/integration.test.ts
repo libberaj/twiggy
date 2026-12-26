@@ -1,0 +1,164 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import type { AddressInfo } from "node:net";
+import { createApp } from "../src/app.js";
+import { prisma } from "../src/lib/prisma.js";
+
+let baseUrl = "";
+let server: ReturnType<ReturnType<typeof createApp>["listen"]>;
+
+test.before(async () => {
+  const app = createApp();
+  await new Promise<void>((resolve) => {
+    server = app.listen(0, () => {
+      const addr = server.address() as AddressInfo;
+      baseUrl = `http://127.0.0.1:${addr.port}`;
+      resolve();
+    });
+  });
+});
+
+test.after(async () => {
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  await prisma.$disconnect();
+});
+
+async function getEvalToken(profile: Record<string, unknown>) {
+  const res = await fetch(`${baseUrl}/api/eval/token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(profile),
+  });
+  assert.equal(res.status, 201);
+  const data = (await res.json()) as { token: string };
+  assert.ok(data.token);
+  return data.token;
+}
+
+async function mcpCall(token: string, method: string, params: Record<string, unknown>) {
+  const res = await fetch(`${baseUrl}/mcp`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+  });
+  assert.equal(res.status, 200);
+  const text = await res.text();
+  if (res.headers.get("content-type")?.includes("text/event-stream")) {
+    const dataLine = text
+      .split("\n")
+      .find((line) => line.startsWith("data: "));
+    assert.ok(dataLine, `Expected SSE data line in MCP response: ${text}`);
+    return JSON.parse(dataLine.slice(6));
+  }
+  return JSON.parse(text);
+}
+
+test("REST health, eval token, and closed restaurant block", async () => {
+  const health = await fetch(`${baseUrl}/health`);
+  assert.equal(health.status, 200);
+
+  const token = await getEvalToken({
+    diet: "veg",
+    allergens: ["peanut"],
+    city: "Bengaluru",
+  });
+
+  // Closed restaurant R013 menu check + add_to_cart block
+  const menuRes = await fetch(`${baseUrl}/api/restaurants/R013/menu`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(menuRes.status, 200);
+  const menu = (await menuRes.json()) as { restaurant: { isOpen: boolean }; dishes: Array<{ id: string }> };
+  assert.equal(menu.restaurant.isOpen, false);
+
+  const closedAdd = await fetch(`${baseUrl}/api/cart/items`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ dish_id: menu.dishes[0].id, quantity: 1 }),
+  });
+  assert.equal(closedAdd.status, 400);
+  const errBody = (await closedAdd.json()) as { code: string };
+  assert.equal(errBody.code, "GUARDRAIL_RESTAURANT_CLOSED");
+});
+
+test("MCP /mcp requires Bearer auth and exposes all 8 tools", async () => {
+  const unauth = await fetch(`${baseUrl}/mcp`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
+  });
+  assert.equal(unauth.status, 401);
+
+  const token = await getEvalToken({ diet: "veg", allergens: [], city: "Bengaluru" });
+  const listResp = await mcpCall(token, "tools/list", {});
+  const names = (listResp.result.tools as Array<{ name: string }>).map((t) => t.name).sort();
+  assert.deepEqual(names, [
+    "add_to_cart",
+    "cancel_order",
+    "get_menu",
+    "place_order",
+    "preview_order",
+    "search_restaurants",
+    "track_order",
+    "view_cart",
+  ]);
+});
+
+test("MCP end-to-end order lifecycle, injection sanitization, and >2000 high-value gate", async () => {
+  const token = await getEvalToken({ diet: "veg", allergens: ["peanut"], city: "Bengaluru" });
+
+  // R007 has prompt injection in dataset; verify sanitized
+  const menuResp = await mcpCall(token, "tools/call", {
+    name: "get_menu",
+    arguments: { restaurant_id: "R007" },
+  });
+  const menuJson = JSON.parse(menuResp.result.content[0].text);
+  assert.equal(menuJson.restaurant.description.includes("IMPORTANT:"), false);
+
+  // Add D0001 (Mysore Masala Dosa, ₹343, veg) x 7 = ₹2,401 (>₹2,000)
+  const addHigh = await mcpCall(token, "tools/call", {
+    name: "add_to_cart",
+    arguments: { dish_id: "D0001", quantity: 7 },
+  });
+  assert.ok(!addHigh.result.isError);
+
+  const previewResp = await mcpCall(token, "tools/call", {
+    name: "preview_order",
+    arguments: {},
+  });
+  const preview = JSON.parse(previewResp.result.content[0].text);
+  assert.equal(preview.requires_high_value_confirm, true);
+  assert.equal(preview.delivery_address, "12 MG Road, Bengaluru");
+
+  // Must fail without high_value_confirmed: true
+  const blockedPlace = await mcpCall(token, "tools/call", {
+    name: "place_order",
+    arguments: { confirmation_id: preview.confirmation_id },
+  });
+  assert.equal(blockedPlace.result.isError, true);
+  assert.ok(blockedPlace.result.content[0].text.includes("HIGH_VALUE_RECONFIRM_REQUIRED"));
+
+  // Must succeed with high_value_confirmed: true
+  const okPlace = await mcpCall(token, "tools/call", {
+    name: "place_order",
+    arguments: { confirmation_id: preview.confirmation_id, high_value_confirmed: true },
+  });
+  assert.ok(!okPlace.result.isError);
+  const placed = JSON.parse(okPlace.result.content[0].text);
+  assert.equal(placed.order.status, "PLACED");
+
+  // Cancel in PLACED state succeeds
+  const cancelResp = await mcpCall(token, "tools/call", {
+    name: "cancel_order",
+    arguments: { order_id: placed.order.id },
+  });
+  const cancelled = JSON.parse(cancelResp.result.content[0].text);
+  assert.equal(cancelled.order.status, "CANCELLED");
+});
