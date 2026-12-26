@@ -1,5 +1,7 @@
 import express from "express";
 import cors from "cors";
+import { requireAuth } from "./lib/auth.js";
+import { handleMcpRequest } from "./mcp/server.js";
 import { authRouter, evalRouter } from "./routes/auth.js";
 import { cartRouter } from "./routes/cart.js";
 import { ordersRouter } from "./routes/orders.js";
@@ -27,6 +29,9 @@ export function createApp() {
   app.use("/api/restaurants", restaurantsRouter);
   app.use("/api/cart", cartRouter);
   app.use("/api/orders", ordersRouter);
+  app.all("/mcp", requireAuth, (req, res, next) => {
+    handleMcpRequest(req, res).catch(next);
+  });
 
   return app;
 }
