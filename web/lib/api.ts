@@ -4,6 +4,9 @@ export const API_BASE = (
 
 export type DietType = "veg" | "jain" | "eggetarian" | "nonveg";
 
+export const CITIES = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"] as const;
+export const DIETS: DietType[] = ["veg", "jain", "eggetarian", "nonveg"];
+
 export interface UserProfile {
   id: string;
   email: string;
