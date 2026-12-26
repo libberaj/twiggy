@@ -25,6 +25,7 @@ export function ChatPanel({
   messages,
   input,
   isLoading,
+  error,
   voiceOutput,
   onToggleVoiceOutput,
   onSignOut,
@@ -40,6 +41,7 @@ export function ChatPanel({
   messages: Message[];
   input: string;
   isLoading: boolean;
+  error?: Error;
   voiceOutput: boolean;
   onToggleVoiceOutput: () => void;
   onSignOut: () => void;
@@ -160,6 +162,20 @@ export function ChatPanel({
             </div>
           </div>
         ))}
+
+        {isLoading && (
+          <div className="flex items-start">
+            <div className="rounded-2xl border border-border bg-card px-4 py-2.5 text-xs text-muted-foreground">
+              Genie is searching &amp; checking guardrails...
+            </div>
+          </div>
+        )}
+
+        {error && (
+          <div className="rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-2.5 text-xs text-red-300">
+            Error: {error.message}
+          </div>
+        )}
       </div>
 
       <form onSubmit={onSubmit} className="flex items-center gap-2 border-t border-border bg-background p-4">

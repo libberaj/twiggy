@@ -1,5 +1,12 @@
 import { experimental_createMCPClient } from "@ai-sdk/mcp";
-import { generateText, streamText, type CoreMessage, type ToolSet } from "ai";
+import {
+  convertToCoreMessages,
+  generateText,
+  streamText,
+  type CoreMessage,
+  type Message,
+  type ToolSet,
+} from "ai";
 import { withLlmFallback } from "@/lib/llm";
 import { buildGenieSystemPrompt, getIstMealContext } from "@/lib/prompt";
 
@@ -37,7 +44,13 @@ export async function POST(req: Request) {
     return Response.json({ error: "Missing Bearer token" }, { status: 401 });
   }
 
-  const messages = body.messages ?? [];
+  const rawMessages = (body.messages ?? []) as Array<Message | CoreMessage>;
+  const hasUiMessages = rawMessages.some(
+    (m) => "id" in m || "parts" in m || "toolInvocations" in m,
+  );
+  const messages: CoreMessage[] = hasUiMessages
+    ? convertToCoreMessages(rawMessages as Omit<Message, "id">[])
+    : (rawMessages as CoreMessage[]);
   const shouldStream = body.stream !== false;
   const mcpClient = await experimental_createMCPClient({
     transport: {
@@ -92,13 +105,18 @@ export async function POST(req: Request) {
         messages,
         tools,
         maxSteps: 8,
+        onError: ({ error }) => {
+          console.error(`[Genie ${c.id}] stream error:`, error);
+        },
         onFinish: async () => {
           await mcpClient.close().catch(() => {});
         },
       }),
     );
 
-    return result.toDataStreamResponse();
+    return result.toDataStreamResponse({
+      getErrorMessage: (err) => (err instanceof Error ? err.message : "Stream error"),
+    });
   } catch (err) {
     await mcpClient.close().catch(() => {});
     const message = err instanceof Error ? err.message : "Agent error";

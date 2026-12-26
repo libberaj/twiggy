@@ -56,7 +56,7 @@ export default function HomePage() {
     [token],
   );
 
-  const { messages, input, setInput, handleInputChange, handleSubmit, isLoading, append } =
+  const { messages, input, setInput, handleInputChange, handleSubmit, isLoading, error, append } =
     useChat({
       api: "/api/chat",
       headers: chatHeaders,
@@ -96,6 +96,7 @@ export default function HomePage() {
         messages={messages}
         input={input}
         isLoading={isLoading}
+        error={error}
         voiceOutput={voiceOutput}
         onToggleVoiceOutput={() => setVoiceOutput((v) => !v)}
         onSignOut={() => {

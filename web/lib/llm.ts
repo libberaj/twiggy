@@ -1,5 +1,26 @@
+import fs from "node:fs";
+import path from "node:path";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { LanguageModelV1 } from "ai";
+
+function ensureEnvLoaded() {
+  if (process.env.GROQ_API_KEY || process.env.OPENROUTER_API_KEY || process.env.MISTRAL_API_KEY) {
+    return;
+  }
+  for (const candidate of [
+    path.resolve(process.cwd(), ".env"),
+    path.resolve(process.cwd(), "../.env"),
+  ]) {
+    if (fs.existsSync(candidate)) {
+      try {
+        process.loadEnvFile?.(candidate);
+      } catch {
+        // Ignore if already loaded or unsupported
+      }
+      break;
+    }
+  }
+}
 
 export interface LlmCandidate {
   id: string;
@@ -8,6 +29,7 @@ export interface LlmCandidate {
 }
 
 export function getLlmCandidates(): LlmCandidate[] {
+  ensureEnvLoaded();
   const candidates: LlmCandidate[] = [];
 
   if (process.env.GROQ_API_KEY) {
