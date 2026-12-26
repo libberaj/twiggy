@@ -4,7 +4,9 @@
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "outDir": "dist",
-    "rootDir": "."
+    "rootDir": ".",
+    "typeRoots": ["./node_modules/@types", "../node_modules/@types"],
+    "types": ["node"]
   },
   "include": ["src/**/*.ts", "prisma/**/*.ts", "tests/**/*.ts"]
 }
