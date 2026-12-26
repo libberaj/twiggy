@@ -7,7 +7,7 @@ import {
   type Message,
   type ToolSet,
 } from "ai";
-import { withLlmFallback } from "@/lib/llm";
+import { getLlmCandidates, withLlmFallback } from "@/lib/llm";
 import { buildGenieSystemPrompt, getIstMealContext } from "@/lib/prompt";
 
 function adaptMcpTools(rawTools: Record<string, unknown>): ToolSet {
@@ -29,10 +29,101 @@ function getMcpUrl(): string {
   return `${base.replace(/\/$/, "")}/mcp`;
 }
 
+async function streamWithFallback(params: {
+  system: string;
+  messages: CoreMessage[];
+  tools: ToolSet;
+  onFinishAll: () => Promise<void>;
+}): Promise<Response> {
+  const candidates = getLlmCandidates();
+  const decoder = new TextDecoder();
+  let lastErrorText = "All LLM providers failed";
+
+  for (const candidate of candidates) {
+    let streamError: unknown = null;
+    const result = streamText({
+      model: candidate.model,
+      system: params.system,
+      messages: params.messages,
+      tools: params.tools,
+      maxSteps: 8,
+      maxRetries: 0,
+      onError: ({ error }) => {
+        streamError = error;
+      },
+    });
+
+    const dataStream = result.toDataStream({
+      getErrorMessage: (err) => (err instanceof Error ? err.message : String(err)),
+    });
+    const reader = dataStream.getReader();
+    const buffered: Uint8Array[] = [];
+    let failedBeforeContent = false;
+
+    // Peek until we get either real content/tool output or an initial provider error (e.g. 429 TPM).
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const text = decoder.decode(value, { stream: true });
+      const lines = text.split("\n").filter(Boolean);
+      const errLine = lines.find((l) => l.startsWith("3:"));
+      if (errLine || streamError) {
+        failedBeforeContent = true;
+        lastErrorText = errLine ? errLine.slice(2) : String(streamError);
+        await reader.cancel().catch(() => {});
+        break;
+      }
+      buffered.push(value);
+      if (lines.some((l) => l.startsWith("0:") || l.startsWith("9:"))) {
+        break;
+      }
+    }
+
+    if (failedBeforeContent) {
+      console.warn(`[Genie] Failing over from ${candidate.id}: ${lastErrorText}`);
+      continue;
+    }
+
+    // Stream succeeded in starting — forward buffered chunks + remaining stream.
+    const outputStream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        for (const chunk of buffered) controller.enqueue(chunk);
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            controller.enqueue(value);
+          }
+          controller.close();
+        } catch (err) {
+          controller.error(err);
+        } finally {
+          await params.onFinishAll();
+        }
+      },
+      async cancel() {
+        await reader.cancel().catch(() => {});
+        await params.onFinishAll();
+      },
+    });
+
+    return new Response(outputStream, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/plain; charset=utf-8",
+        "X-Vercel-AI-Data-Stream": "v1",
+      },
+    });
+  }
+
+  await params.onFinishAll();
+  return Response.json({ error: lastErrorText }, { status: 429 });
+}
+
 export async function POST(req: Request) {
   const authHeader = req.headers.get("authorization");
   const body = (await req.json()) as {
-    messages?: CoreMessage[];
+    messages?: Array<Message | CoreMessage>;
     token?: string;
     stream?: boolean;
   };
@@ -44,7 +135,7 @@ export async function POST(req: Request) {
     return Response.json({ error: "Missing Bearer token" }, { status: 401 });
   }
 
-  const rawMessages = (body.messages ?? []) as Array<Message | CoreMessage>;
+  const rawMessages = body.messages ?? [];
   const hasUiMessages = rawMessages.some(
     (m) => "id" in m || "parts" in m || "toolInvocations" in m,
   );
@@ -52,6 +143,7 @@ export async function POST(req: Request) {
     ? convertToCoreMessages(rawMessages as Omit<Message, "id">[])
     : (rawMessages as CoreMessage[]);
   const shouldStream = body.stream !== false;
+
   const mcpClient = await experimental_createMCPClient({
     transport: {
       type: "http",
@@ -74,6 +166,7 @@ export async function POST(req: Request) {
           messages,
           tools,
           maxSteps: 8,
+          maxRetries: 0,
         }),
       );
       await mcpClient.close();
@@ -98,24 +191,11 @@ export async function POST(req: Request) {
       });
     }
 
-    const { result } = await withLlmFallback(async (c) =>
-      streamText({
-        model: c.model,
-        system,
-        messages,
-        tools,
-        maxSteps: 8,
-        onError: ({ error }) => {
-          console.error(`[Genie ${c.id}] stream error:`, error);
-        },
-        onFinish: async () => {
-          await mcpClient.close().catch(() => {});
-        },
-      }),
-    );
-
-    return result.toDataStreamResponse({
-      getErrorMessage: (err) => (err instanceof Error ? err.message : "Stream error"),
+    return await streamWithFallback({
+      system,
+      messages,
+      tools,
+      onFinishAll: () => mcpClient.close().catch(() => {}),
     });
   } catch (err) {
     await mcpClient.close().catch(() => {});

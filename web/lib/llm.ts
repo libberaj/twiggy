@@ -40,6 +40,7 @@ export function getLlmCandidates(): LlmCandidate[] {
     });
     candidates.push(
       { id: "groq:openai/gpt-oss-120b", provider: "groq", model: groq("openai/gpt-oss-120b") },
+      { id: "groq:llama-3.3-70b-versatile", provider: "groq", model: groq("llama-3.3-70b-versatile") },
       { id: "groq:qwen/qwen3.8-27b", provider: "groq", model: groq("qwen/qwen3.8-27b") },
       { id: "groq:openai/gpt-oss-20b", provider: "groq", model: groq("openai/gpt-oss-20b") },
     );
@@ -87,15 +88,16 @@ export function getLlmCandidates(): LlmCandidate[] {
   return candidates;
 }
 
-function isRetryableLlmError(err: unknown): boolean {
+export function isRetryableLlmError(err: unknown): boolean {
   if (!err || typeof err !== "object") return false;
   const record = err as Record<string, unknown>;
   const status = typeof record.statusCode === "number" ? record.statusCode : undefined;
   if (status && (status === 429 || status >= 500)) return true;
-  const msg = err instanceof Error ? err.message.toLowerCase() : "";
+  const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
   return (
     msg.includes("429") ||
     msg.includes("rate limit") ||
+    msg.includes("tokens per minute") ||
     msg.includes("503") ||
     msg.includes("502") ||
     msg.includes("timeout") ||

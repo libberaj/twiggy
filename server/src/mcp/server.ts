@@ -70,15 +70,26 @@ export function createTwiggyMcpServer(initialUser: User): McpServer {
       try {
         const user = await loadUser();
         const restaurants = await searchRestaurants(user, args);
+        // Keep MCP payload compact (~70% fewer LLM tokens) while preserving top matches.
+        const compactRestaurants = restaurants.slice(0, 6).map((r) => ({
+          id: r.id,
+          name: r.name,
+          cuisine: r.cuisine,
+          rating: r.rating,
+          eta: r.etaMinutes,
+          safeDishCount: r.safeDishCount,
+          sampleDishes: r.sampleSafeDishes.map((d) => ({
+            id: d.id,
+            name: d.name,
+            price: d.price,
+            spice: d.spiceLevel,
+            eta: d.etaMinutes,
+          })),
+        }));
         return okResult({
-          user_profile: {
-            city: user.city,
-            diet: user.diet,
-            allergens: user.allergens,
-            budget: user.budget,
-          },
-          count: restaurants.length,
-          restaurants,
+          profile: { city: user.city, diet: user.diet, allergens: user.allergens, budget: user.budget },
+          totalMatches: restaurants.length,
+          restaurants: compactRestaurants,
         });
       } catch (err) {
         return errResult(err);
@@ -108,7 +119,24 @@ export function createTwiggyMcpServer(initialUser: User): McpServer {
         if (!menu) {
           return errResult(new Error(`Restaurant ${args.restaurant_id} not found`));
         }
-        return okResult(menu);
+        // Compact dish rows so multi-turn chats stay well below free-tier TPM limits.
+        const compactDishes = menu.dishes.slice(0, 12).map((d) => ({
+          id: d.id,
+          name: d.name,
+          veg: d.vegType,
+          ...(d.jainFriendly ? { jain: true } : {}),
+          spice: d.spiceLevel,
+          ...(d.allergens.length > 0 ? { allergens: d.allergens } : {}),
+          price: d.price,
+          eta: d.etaMinutes,
+          rating: d.rating,
+          ...(d.safeForUser ? {} : { safeForUser: false, blockedReason: d.blockedReason }),
+        }));
+        return okResult({
+          restaurant: menu.restaurant,
+          totalDishes: menu.dishes.length,
+          dishes: compactDishes,
+        });
       } catch (err) {
         return errResult(err);
       }
