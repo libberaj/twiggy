@@ -6,6 +6,7 @@ import {
   verifyTokenAndLoadUser,
   type AuthenticatedRequest,
 } from "../lib/auth.js";
+import { HttpError, parseBody } from "../lib/http.js";
 import {
   cancelUserOrder,
   createPreviewConfirmation,
@@ -19,7 +20,6 @@ import {
   syncOrderStatus,
 } from "../services/orderSimulator.js";
 import { prisma } from "../lib/prisma.js";
-import { GuardrailError } from "../services/guardrails.js";
 
 export const ordersRouter = Router();
 
@@ -29,39 +29,17 @@ const placeOrderSchema = z.object({
 });
 
 ordersRouter.post("/preview", requireAuth, async (req: AuthenticatedRequest, res) => {
-  try {
-    const preview = await createPreviewConfirmation(req.user!);
-    res.json(preview);
-  } catch (err) {
-    if (err instanceof GuardrailError) {
-      res.status(err.statusCode).json({ error: err.message, code: err.code });
-      return;
-    }
-    res.status(400).json({ error: err instanceof Error ? err.message : "Preview failed" });
-  }
+  res.json(await createPreviewConfirmation(req.user!));
 });
 
 ordersRouter.post("/", requireAuth, async (req: AuthenticatedRequest, res) => {
-  const parsed = placeOrderSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: "Invalid order payload", details: parsed.error.flatten() });
-    return;
-  }
-
-  try {
-    const order = await finalizeOrder(
-      req.user!,
-      parsed.data.confirmation_id,
-      parsed.data.high_value_confirmed,
-    );
-    res.status(201).json({ order });
-  } catch (err) {
-    if (err instanceof GuardrailError) {
-      res.status(err.statusCode).json({ error: err.message, code: err.code });
-      return;
-    }
-    res.status(400).json({ error: err instanceof Error ? err.message : "Order failed" });
-  }
+  const { confirmation_id, high_value_confirmed } = parseBody(
+    placeOrderSchema,
+    req.body,
+    "Invalid order payload",
+  );
+  const order = await finalizeOrder(req.user!, confirmation_id, high_value_confirmed);
+  res.status(201).json({ order });
 });
 
 ordersRouter.get("/", requireAuth, async (req: AuthenticatedRequest, res) => {
@@ -71,19 +49,13 @@ ordersRouter.get("/", requireAuth, async (req: AuthenticatedRequest, res) => {
 
 ordersRouter.get("/:id", requireAuth, async (req: AuthenticatedRequest, res) => {
   const order = await getUserOrder(req.user!.id, String(req.params.id));
-  if (!order) {
-    res.status(404).json({ error: "Order not found" });
-    return;
-  }
+  if (!order) throw new HttpError(404, "Order not found");
   res.json({ order });
 });
 
 ordersRouter.post("/:id/cancel", requireAuth, async (req: AuthenticatedRequest, res) => {
   const result = await cancelUserOrder(req.user!.id, String(req.params.id));
-  if (!result.ok) {
-    res.status(result.code).json({ error: result.error });
-    return;
-  }
+  if (!result.ok) throw new HttpError(result.code, result.error);
   res.json({ order: result.order });
 });
 

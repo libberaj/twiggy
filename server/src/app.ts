@@ -1,6 +1,7 @@
 import express from "express";
 import cors from "cors";
 import { requireAuth } from "./lib/auth.js";
+import { errorHandler } from "./lib/http.js";
 import { handleMcpRequest } from "./mcp/server.js";
 import { authRouter, evalRouter } from "./routes/auth.js";
 import { cartRouter } from "./routes/cart.js";
@@ -32,6 +33,8 @@ export function createApp() {
   app.all("/mcp", requireAuth, (req, res, next) => {
     handleMcpRequest(req, res).catch(next);
   });
+
+  app.use(errorHandler);
 
   return app;
 }

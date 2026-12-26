@@ -5,11 +5,11 @@ import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
 import { resolveCityInfo } from "../lib/cities.js";
 import { sanitizeUser, signUserToken } from "../lib/auth.js";
+import { dietEnum, HttpError, parseBody } from "../lib/http.js";
+import { normalizeAllergens } from "../services/guardrails.js";
 
 export const authRouter = Router();
 export const evalRouter = Router();
-
-const dietEnum = z.enum(["veg", "jain", "eggetarian", "nonveg"]);
 
 const signupSchema = z.object({
   email: z.string().email(),
@@ -38,17 +38,14 @@ const evalTokenSchema = z.object({
 });
 
 authRouter.post("/signup", async (req, res) => {
-  const parsed = signupSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: "Invalid signup payload", details: parsed.error.flatten() });
-    return;
-  }
-
-  const { email, password, name, city, address, diet, allergens, budget } = parsed.data;
+  const { email, password, name, city, address, diet, allergens, budget } = parseBody(
+    signupSchema,
+    req.body,
+    "Invalid signup payload",
+  );
   const existing = await prisma.user.findUnique({ where: { email: email.toLowerCase() } });
   if (existing) {
-    res.status(409).json({ error: "Email already registered" });
-    return;
+    throw new HttpError(409, "Email already registered");
   }
 
   const cityInfo = resolveCityInfo(city);
@@ -64,7 +61,7 @@ authRouter.post("/signup", async (req, res) => {
       lat: cityInfo.lat,
       lng: cityInfo.lng,
       diet: diet ?? "veg",
-      allergens: allergens ?? [],
+      allergens: normalizeAllergens(allergens),
       budget: budget ?? 500,
     },
   });
@@ -73,31 +70,23 @@ authRouter.post("/signup", async (req, res) => {
 });
 
 authRouter.post("/login", async (req, res) => {
-  const parsed = loginSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: "Invalid login payload", details: parsed.error.flatten() });
-    return;
-  }
-
+  const { email, password } = parseBody(loginSchema, req.body, "Invalid login payload");
   const user = await prisma.user.findUnique({
-    where: { email: parsed.data.email.toLowerCase() },
+    where: { email: email.toLowerCase() },
   });
-  if (!user || !(await bcrypt.compare(parsed.data.password, user.passwordHash))) {
-    res.status(401).json({ error: "Invalid email or password" });
-    return;
+  if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
+    throw new HttpError(401, "Invalid email or password");
   }
 
   res.json({ token: signUserToken(user.id), user: sanitizeUser(user) });
 });
 
 evalRouter.post("/token", async (req, res) => {
-  const parsed = evalTokenSchema.safeParse(req.body ?? {});
-  if (!parsed.success) {
-    res.status(400).json({ error: "Invalid eval token payload", details: parsed.error.flatten() });
-    return;
-  }
-
-  const { diet, allergens, city, budget, address, lat, lng } = parsed.data;
+  const { diet, allergens, city, budget, address, lat, lng } = parseBody(
+    evalTokenSchema,
+    req.body ?? {},
+    "Invalid eval token payload",
+  );
   const cityInfo = resolveCityInfo(city);
   const uuid = crypto.randomUUID();
   const passwordHash = await bcrypt.hash(uuid, 6);
@@ -112,7 +101,7 @@ evalRouter.post("/token", async (req, res) => {
       lat: lat ?? cityInfo.lat,
       lng: lng ?? cityInfo.lng,
       diet,
-      allergens: allergens.map((a) => a.trim().toLowerCase()).filter(Boolean),
+      allergens: normalizeAllergens(allergens),
       budget,
     },
   });

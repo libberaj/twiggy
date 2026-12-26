@@ -34,6 +34,10 @@ export function isDishAllowedForDiet(
   }
 }
 
+export function normalizeAllergens(allergens: string[] = []): string[] {
+  return [...new Set(allergens.map((a) => a.trim().toLowerCase()).filter(Boolean))];
+}
+
 export function getDishSafety(
   dish: Pick<Dish, "vegType" | "jainFriendly" | "allergens">,
   user: Pick<User, "diet" | "allergens">,
@@ -53,7 +57,7 @@ export function getDishSafety(
       code: "GUARDRAIL_DIET_BLOCK",
     };
   }
-  const userAllergens = new Set(user.allergens.map((a) => a.toLowerCase()));
+  const userAllergens = new Set(normalizeAllergens(user.allergens));
   const matched = dish.allergens.filter((a) => userAllergens.has(a.toLowerCase()));
   if (matched.length > 0) {
     return {

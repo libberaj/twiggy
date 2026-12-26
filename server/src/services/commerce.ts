@@ -161,13 +161,15 @@ export async function getRestaurantMenu(
   };
 }
 
-export async function getCartDetails(user: User) {
-  const items = await prisma.cartItem.findMany({
-    where: { userId: user.id },
-    include: { dish: { include: { restaurant: true } } },
-    orderBy: { updatedAt: "asc" },
-  });
-
+function formatCart(
+  user: User,
+  items: Array<{
+    id: string;
+    dishId: string;
+    quantity: number;
+    dish: Dish & { restaurant: Restaurant };
+  }>,
+) {
   if (items.length === 0) {
     return {
       items: [],
@@ -180,7 +182,7 @@ export async function getCartDetails(user: User) {
     };
   }
 
-  const restaurant: Restaurant = items[0].dish.restaurant;
+  const restaurant = items[0].dish.restaurant;
   const travelMinutes = computeTravelMinutes(user.lat, user.lng, restaurant.lat, restaurant.lng);
   const maxPrep = Math.max(...items.map((i) => i.dish.prepMinutes));
   const subtotal = items.reduce((sum, i) => sum + i.dish.price * i.quantity, 0);
@@ -207,6 +209,34 @@ export async function getCartDetails(user: User) {
     exceedsHighValue: subtotal > 2000,
     exceedsBudget: subtotal > user.budget,
   };
+}
+
+export async function getCartDetails(user: User) {
+  const items = await prisma.cartItem.findMany({
+    where: { userId: user.id },
+    include: { dish: { include: { restaurant: true } } },
+    orderBy: { updatedAt: "asc" },
+  });
+  return formatCart(user, items);
+}
+
+async function loadValidatedCart(user: User) {
+  const rawItems = await prisma.cartItem.findMany({
+    where: { userId: user.id },
+    include: { dish: { include: { restaurant: true } } },
+    orderBy: { updatedAt: "asc" },
+  });
+  if (rawItems.length === 0) {
+    throw new Error("Cart is empty");
+  }
+  for (const item of rawItems) {
+    assertDishSafeForUser(item.dish, user, item.dish.restaurant);
+  }
+  const cart = formatCart(user, rawItems);
+  if (!cart.restaurant || cart.items.length === 0) {
+    throw new Error("Cart is empty");
+  }
+  return { ...cart, restaurant: cart.restaurant };
 }
 
 export function computeCartHash(
@@ -307,20 +337,7 @@ export async function cancelUserOrder(userId: string, orderId: string) {
 }
 
 export async function createPreviewConfirmation(user: User) {
-  const rawItems = await prisma.cartItem.findMany({
-    where: { userId: user.id },
-    include: { dish: { include: { restaurant: true } } },
-  });
-  if (rawItems.length === 0) {
-    throw new Error("Cart is empty");
-  }
-  for (const item of rawItems) {
-    assertDishSafeForUser(item.dish, user, item.dish.restaurant);
-  }
-  const cart = await getCartDetails(user);
-  if (!cart.restaurant || cart.items.length === 0) {
-    throw new Error("Cart is empty");
-  }
+  const cart = await loadValidatedCart(user);
   const cartHash = computeCartHash(cart.restaurant.id, cart.items);
   const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
   const confirmation = await prisma.orderConfirmation.create({
@@ -364,21 +381,7 @@ export async function finalizeOrder(user: User, confirmationId: string, highValu
     );
   }
 
-  const rawItems = await prisma.cartItem.findMany({
-    where: { userId: user.id },
-    include: { dish: { include: { restaurant: true } } },
-  });
-  if (rawItems.length === 0) {
-    throw new Error("Cart is empty");
-  }
-  for (const item of rawItems) {
-    assertDishSafeForUser(item.dish, user, item.dish.restaurant);
-  }
-
-  const cart = await getCartDetails(user);
-  if (!cart.restaurant || cart.items.length === 0) {
-    throw new Error("Cart is empty");
-  }
+  const cart = await loadValidatedCart(user);
   const liveHash = computeCartHash(cart.restaurant.id, cart.items);
   if (liveHash !== confirmation.cartHash) {
     throw new GuardrailError(

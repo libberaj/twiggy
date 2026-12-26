@@ -5,6 +5,7 @@ import {
   getDishSafety,
   GuardrailError,
   isDishAllowedForDiet,
+  normalizeAllergens,
   sanitizeDescription,
 } from "../src/services/guardrails.js";
 import { computeTravelMinutes } from "../src/lib/geo.js";
@@ -55,6 +56,7 @@ test("allergen and closed-restaurant guardrails throw structured errors", () => 
   const safety = getDishSafety(peanutDish, { diet: "veg", allergens: ["PEANUT"] }, true);
   assert.equal(safety.safe, false);
   assert.equal(safety.code, "GUARDRAIL_ALLERGEN_BLOCK");
+  assert.deepEqual(normalizeAllergens([" Peanut ", "soy", "PEANUT", ""]), ["peanut", "soy"]);
 });
 
 test("sanitizeDescription strips prompt injection payloads", () => {
