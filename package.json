@@ -1,0 +1,19 @@
+{
+  "name": "twiggy-genie",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "server",
+    "web"
+  ],
+  "scripts": {
+    "dev:server": "npm --workspace=server run dev",
+    "dev:web": "npm --workspace=web run dev",
+    "build": "npm --workspace=server run build && npm --workspace=web run build",
+    "db:generate": "npm --workspace=server run db:generate",
+    "db:push": "npm --workspace=server run db:push",
+    "db:seed": "npm --workspace=server run db:seed",
+    "test": "npm --workspace=server test",
+    "eval": "npx tsx evals/run_evals.ts"
+  }
+}
