@@ -19,6 +19,7 @@ import {
   syncOrderStatus,
 } from "../services/orderSimulator.js";
 import { prisma } from "../lib/prisma.js";
+import { GuardrailError } from "../services/guardrails.js";
 
 export const ordersRouter = Router();
 
@@ -32,6 +33,10 @@ ordersRouter.post("/preview", requireAuth, async (req: AuthenticatedRequest, res
     const preview = await createPreviewConfirmation(req.user!);
     res.json(preview);
   } catch (err) {
+    if (err instanceof GuardrailError) {
+      res.status(err.statusCode).json({ error: err.message, code: err.code });
+      return;
+    }
     res.status(400).json({ error: err instanceof Error ? err.message : "Preview failed" });
   }
 });
@@ -51,6 +56,10 @@ ordersRouter.post("/", requireAuth, async (req: AuthenticatedRequest, res) => {
     );
     res.status(201).json({ order });
   } catch (err) {
+    if (err instanceof GuardrailError) {
+      res.status(err.statusCode).json({ error: err.message, code: err.code });
+      return;
+    }
     res.status(400).json({ error: err instanceof Error ? err.message : "Order failed" });
   }
 });

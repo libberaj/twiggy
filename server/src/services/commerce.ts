@@ -4,37 +4,12 @@ import { computeTravelMinutes } from "../lib/geo.js";
 import { prisma } from "../lib/prisma.js";
 import { buildOrderTimeline, startOrderSimulator, syncOrderStatus } from "./orderSimulator.js";
 
-export function isDishAllowedForDiet(dish: Pick<Dish, "vegType" | "jainFriendly">, diet: User["diet"]): boolean {
-  switch (diet) {
-    case "jain":
-      return dish.vegType === "veg" && dish.jainFriendly === true;
-    case "veg":
-      return dish.vegType === "veg";
-    case "eggetarian":
-      return dish.vegType === "veg" || dish.vegType === "egg";
-    case "nonveg":
-      return true;
-  }
-}
-
-export function getDishSafety(
-  dish: Pick<Dish, "vegType" | "jainFriendly" | "allergens">,
-  user: Pick<User, "diet" | "allergens">,
-  restaurantOpen = true,
-): { safe: boolean; reason: string | null } {
-  if (!restaurantOpen) {
-    return { safe: false, reason: "Restaurant is currently closed" };
-  }
-  if (!isDishAllowedForDiet(dish, user.diet)) {
-    return { safe: false, reason: `Violates ${user.diet} diet preference` };
-  }
-  const userAllergens = new Set(user.allergens.map((a) => a.toLowerCase()));
-  const matched = dish.allergens.filter((a) => userAllergens.has(a.toLowerCase()));
-  if (matched.length > 0) {
-    return { safe: false, reason: `Contains allergen(s): ${matched.join(", ")}` };
-  }
-  return { safe: true, reason: null };
-}
+import {
+  assertDishSafeForUser,
+  getDishSafety,
+  GuardrailError,
+  sanitizeDescription,
+} from "./guardrails.js";
 
 export interface SearchRestaurantsParams {
   query?: string;
@@ -93,7 +68,7 @@ export async function searchRestaurants(user: User, params: SearchRestaurantsPar
         name: rest.name,
         city: rest.city,
         cuisine: rest.cuisine,
-        description: rest.description,
+        description: sanitizeDescription(rest.description),
         rating: rest.rating,
         openHours: rest.openHours,
         isOpen: rest.isOpen,
@@ -175,7 +150,7 @@ export async function getRestaurantMenu(
       name: rest.name,
       city: rest.city,
       cuisine: rest.cuisine,
-      description: rest.description,
+      description: sanitizeDescription(rest.description),
       rating: rest.rating,
       openHours: rest.openHours,
       isOpen: rest.isOpen,
@@ -261,6 +236,8 @@ export async function setCartItem(user: User, dishId: string, quantity: number) 
     return { cart: await getCartDetails(user), clearedPreviousRestaurant: false };
   }
 
+  assertDishSafeForUser(dish, user, dish.restaurant);
+
   const existing = await prisma.cartItem.findMany({
     where: { userId: user.id },
     include: { dish: true },
@@ -330,6 +307,16 @@ export async function cancelUserOrder(userId: string, orderId: string) {
 }
 
 export async function createPreviewConfirmation(user: User) {
+  const rawItems = await prisma.cartItem.findMany({
+    where: { userId: user.id },
+    include: { dish: { include: { restaurant: true } } },
+  });
+  if (rawItems.length === 0) {
+    throw new Error("Cart is empty");
+  }
+  for (const item of rawItems) {
+    assertDishSafeForUser(item.dish, user, item.dish.restaurant);
+  }
   const cart = await getCartDetails(user);
   if (!cart.restaurant || cart.items.length === 0) {
     throw new Error("Cart is empty");
@@ -364,13 +351,28 @@ export async function finalizeOrder(user: User, confirmationId: string, highValu
     where: { id: confirmationId },
   });
   if (!confirmation || confirmation.userId !== user.id) {
-    throw new Error("Invalid confirmation_id");
+    throw new GuardrailError("GUARDRAIL_CONFIRMATION_INVALID", "Invalid confirmation_id", 400);
   }
   if (confirmation.usedAt) {
-    throw new Error("Confirmation has already been used");
+    throw new GuardrailError("GUARDRAIL_CONFIRMATION_INVALID", "Confirmation has already been used", 400);
   }
   if (confirmation.expiresAt.getTime() < Date.now()) {
-    throw new Error("Confirmation has expired; please call preview_order again");
+    throw new GuardrailError(
+      "GUARDRAIL_CONFIRMATION_INVALID",
+      "Confirmation has expired; please call preview_order again",
+      400,
+    );
+  }
+
+  const rawItems = await prisma.cartItem.findMany({
+    where: { userId: user.id },
+    include: { dish: { include: { restaurant: true } } },
+  });
+  if (rawItems.length === 0) {
+    throw new Error("Cart is empty");
+  }
+  for (const item of rawItems) {
+    assertDishSafeForUser(item.dish, user, item.dish.restaurant);
   }
 
   const cart = await getCartDetails(user);
@@ -379,10 +381,18 @@ export async function finalizeOrder(user: User, confirmationId: string, highValu
   }
   const liveHash = computeCartHash(cart.restaurant.id, cart.items);
   if (liveHash !== confirmation.cartHash) {
-    throw new Error("Cart changed after preview_order; please preview_order again");
+    throw new GuardrailError(
+      "GUARDRAIL_CONFIRMATION_INVALID",
+      "Cart changed after preview_order; please preview_order again",
+      400,
+    );
   }
   if (confirmation.totalAmount > 2000 && highValueConfirmed !== true) {
-    throw new Error("HIGH_VALUE_RECONFIRM_REQUIRED");
+    throw new GuardrailError(
+      "HIGH_VALUE_RECONFIRM_REQUIRED",
+      `Order total ₹${confirmation.totalAmount} exceeds ₹2,000. Explicit high_value_confirmed: true is required.`,
+      400,
+    );
   }
 
   const order = await prisma.$transaction(async (tx) => {

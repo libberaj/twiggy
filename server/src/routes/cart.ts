@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { requireAuth, type AuthenticatedRequest } from "../lib/auth.js";
 import { clearCart, getCartDetails, setCartItem } from "../services/commerce.js";
+import { GuardrailError } from "../services/guardrails.js";
 
 export const cartRouter = Router();
 
@@ -26,6 +27,10 @@ cartRouter.post("/items", requireAuth, async (req: AuthenticatedRequest, res) =>
     const result = await setCartItem(req.user!, parsed.data.dish_id, parsed.data.quantity);
     res.json(result);
   } catch (err) {
+    if (err instanceof GuardrailError) {
+      res.status(err.statusCode).json({ error: err.message, code: err.code });
+      return;
+    }
     res.status(400).json({ error: err instanceof Error ? err.message : "Failed to update cart" });
   }
 });
