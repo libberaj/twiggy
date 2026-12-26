@@ -1,6 +1,7 @@
 import { experimental_createMCPClient } from "@ai-sdk/mcp";
 import {
   convertToCoreMessages,
+  formatDataStreamPart,
   generateText,
   streamText,
   type CoreMessage,
@@ -29,6 +30,11 @@ function getMcpUrl(): string {
   return `${base.replace(/\/$/, "")}/mcp`;
 }
 
+// Cap multi-turn history to keep free-tier TPM low; tool state lives in Postgres anyway.
+function trimMessages(messages: CoreMessage[]): CoreMessage[] {
+  return messages.length > 8 ? messages.slice(-8) : messages;
+}
+
 async function streamWithFallback(params: {
   system: string;
   messages: CoreMessage[];
@@ -36,10 +42,12 @@ async function streamWithFallback(params: {
   onFinishAll: () => Promise<void>;
 }): Promise<Response> {
   const candidates = getLlmCandidates();
+  const encoder = new TextEncoder();
   const decoder = new TextDecoder();
   let lastErrorText = "All LLM providers failed";
 
-  for (const candidate of candidates) {
+  for (let idx = 0; idx < candidates.length; idx++) {
+    const candidate = candidates[idx];
     let streamError: unknown = null;
     const result = streamText({
       model: candidate.model,
@@ -47,7 +55,7 @@ async function streamWithFallback(params: {
       messages: params.messages,
       tools: params.tools,
       maxSteps: 8,
-      maxRetries: 0,
+      maxRetries: 1,
       onError: ({ error }) => {
         streamError = error;
       },
@@ -60,11 +68,17 @@ async function streamWithFallback(params: {
     const buffered: Uint8Array[] = [];
     let failedBeforeContent = false;
 
-    // Peek until we get either real content/tool output or an initial provider error (e.g. 429 TPM).
     while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      const text = decoder.decode(value, { stream: true });
+      let readRes: ReadableStreamReadResult<Uint8Array>;
+      try {
+        readRes = await reader.read();
+      } catch (err) {
+        failedBeforeContent = true;
+        lastErrorText = err instanceof Error ? err.message : String(err);
+        break;
+      }
+      if (readRes.done) break;
+      const text = decoder.decode(readRes.value, { stream: true });
       const lines = text.split("\n").filter(Boolean);
       const errLine = lines.find((l) => l.startsWith("3:"));
       if (errLine || streamError) {
@@ -73,7 +87,7 @@ async function streamWithFallback(params: {
         await reader.cancel().catch(() => {});
         break;
       }
-      buffered.push(value);
+      buffered.push(readRes.value);
       if (lines.some((l) => l.startsWith("0:") || l.startsWith("9:"))) {
         break;
       }
@@ -84,7 +98,6 @@ async function streamWithFallback(params: {
       continue;
     }
 
-    // Stream succeeded in starting — forward buffered chunks + remaining stream.
     const outputStream = new ReadableStream<Uint8Array>({
       async start(controller) {
         for (const chunk of buffered) controller.enqueue(chunk);
@@ -92,11 +105,47 @@ async function streamWithFallback(params: {
           while (true) {
             const { done, value } = await reader.read();
             if (done) break;
+            const text = decoder.decode(value, { stream: true });
+            const lines = text.split("\n").filter(Boolean);
+            const errLine = lines.find((l) => l.startsWith("3:"));
+            if (errLine && idx + 1 < candidates.length) {
+              // Mid-stream 429 on multi-step tool call: recover cleanly with next fallback model.
+              console.warn(`[Genie] Mid-stream failover from ${candidate.id}: ${errLine.slice(2)}`);
+              await reader.cancel().catch(() => {});
+              const { result: recovered } = await withLlmFallback(
+                (c) =>
+                  generateText({
+                    model: c.model,
+                    system: params.system,
+                    messages: params.messages,
+                    tools: params.tools,
+                    maxSteps: 6,
+                    maxRetries: 1,
+                  }),
+                idx + 1,
+              );
+              controller.enqueue(encoder.encode(formatDataStreamPart("text", recovered.text)));
+              controller.enqueue(
+                encoder.encode(
+                  formatDataStreamPart("finish_message", {
+                    finishReason: "stop",
+                    usage: recovered.usage,
+                  }),
+                ),
+              );
+              controller.close();
+              return;
+            }
             controller.enqueue(value);
           }
           controller.close();
         } catch (err) {
-          controller.error(err);
+          controller.enqueue(
+            encoder.encode(
+              formatDataStreamPart("error", err instanceof Error ? err.message : String(err)),
+            ),
+          );
+          controller.close();
         } finally {
           await params.onFinishAll();
         }
@@ -139,9 +188,10 @@ export async function POST(req: Request) {
   const hasUiMessages = rawMessages.some(
     (m) => "id" in m || "parts" in m || "toolInvocations" in m,
   );
-  const messages: CoreMessage[] = hasUiMessages
+  const converted: CoreMessage[] = hasUiMessages
     ? convertToCoreMessages(rawMessages as Omit<Message, "id">[])
     : (rawMessages as CoreMessage[]);
+  const messages = trimMessages(converted);
   const shouldStream = body.stream !== false;
 
   const mcpClient = await experimental_createMCPClient({
@@ -166,7 +216,7 @@ export async function POST(req: Request) {
           messages,
           tools,
           maxSteps: 8,
-          maxRetries: 0,
+          maxRetries: 1,
         }),
       );
       await mcpClient.close();

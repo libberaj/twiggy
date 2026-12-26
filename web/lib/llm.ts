@@ -4,7 +4,12 @@ import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { LanguageModelV1 } from "ai";
 
 function ensureEnvLoaded() {
-  if (process.env.GROQ_API_KEY || process.env.OPENROUTER_API_KEY || process.env.MISTRAL_API_KEY) {
+  if (
+    process.env.GEMINI_API_KEY ||
+    process.env.GROQ_API_KEY ||
+    process.env.OPENROUTER_API_KEY ||
+    process.env.MISTRAL_API_KEY
+  ) {
     return;
   }
   for (const candidate of [
@@ -15,7 +20,7 @@ function ensureEnvLoaded() {
       try {
         process.loadEnvFile?.(candidate);
       } catch {
-        // Ignore if already loaded or unsupported
+        // Ignore if already loaded
       }
       break;
     }
@@ -32,6 +37,19 @@ export function getLlmCandidates(): LlmCandidate[] {
   ensureEnvLoaded();
   const candidates: LlmCandidate[] = [];
 
+  if (process.env.GEMINI_API_KEY) {
+    const gemini = createOpenAICompatible({
+      name: "gemini",
+      baseURL: "https://generativelanguage.googleapis.com/v1beta/openai/",
+      apiKey: process.env.GEMINI_API_KEY,
+    });
+    candidates.push({
+      id: "gemini:gemini-2.5-flash",
+      provider: "gemini",
+      model: gemini("gemini-2.5-flash"),
+    });
+  }
+
   if (process.env.GROQ_API_KEY) {
     const groq = createOpenAICompatible({
       name: "groq",
@@ -39,10 +57,9 @@ export function getLlmCandidates(): LlmCandidate[] {
       apiKey: process.env.GROQ_API_KEY,
     });
     candidates.push(
-      { id: "groq:openai/gpt-oss-120b", provider: "groq", model: groq("openai/gpt-oss-120b") },
-      { id: "groq:llama-3.3-70b-versatile", provider: "groq", model: groq("llama-3.3-70b-versatile") },
       { id: "groq:qwen/qwen3.8-27b", provider: "groq", model: groq("qwen/qwen3.8-27b") },
       { id: "groq:openai/gpt-oss-20b", provider: "groq", model: groq("openai/gpt-oss-20b") },
+      { id: "groq:openai/gpt-oss-120b", provider: "groq", model: groq("openai/gpt-oss-120b") },
     );
   }
 
@@ -52,11 +69,14 @@ export function getLlmCandidates(): LlmCandidate[] {
       baseURL: "https://openrouter.ai/api/v1",
       apiKey: process.env.OPENROUTER_API_KEY,
     });
-    candidates.push({
-      id: "openrouter:google/gemma-4-26b-a4b-it:free",
-      provider: "openrouter",
-      model: openrouter("google/gemma-4-26b-a4b-it:free"),
-    });
+    candidates.push(
+      { id: "openrouter:free", provider: "openrouter", model: openrouter("openrouter/free") },
+      {
+        id: "openrouter:google/gemma-4-26b-a4b-it:free",
+        provider: "openrouter",
+        model: openrouter("google/gemma-4-26b-a4b-it:free"),
+      },
+    );
   }
 
   if (process.env.MISTRAL_API_KEY) {
@@ -92,10 +112,11 @@ export function isRetryableLlmError(err: unknown): boolean {
   if (!err || typeof err !== "object") return false;
   const record = err as Record<string, unknown>;
   const status = typeof record.statusCode === "number" ? record.statusCode : undefined;
-  if (status && (status === 429 || status >= 500)) return true;
+  if (status && (status === 429 || status === 402 || status >= 500)) return true;
   const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
   return (
     msg.includes("429") ||
+    msg.includes("402") ||
     msg.includes("rate limit") ||
     msg.includes("tokens per minute") ||
     msg.includes("503") ||
@@ -107,8 +128,9 @@ export function isRetryableLlmError(err: unknown): boolean {
 
 export async function withLlmFallback<T>(
   runner: (candidate: LlmCandidate) => Promise<T>,
+  startIndex = 0,
 ): Promise<{ result: T; candidate: LlmCandidate }> {
-  const candidates = getLlmCandidates();
+  const candidates = getLlmCandidates().slice(startIndex);
   let lastError: unknown;
 
   for (const candidate of candidates) {
