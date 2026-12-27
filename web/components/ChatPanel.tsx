@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useState } from "react";
 import type { Message } from "ai";
 import { Mic, MicOff, Send, Sparkles, Volume2, VolumeX } from "lucide-react";
@@ -17,6 +18,32 @@ const QUICK_PROMPTS = [
   "Show me South Indian spots near me",
   "Suggest a light meal for right now",
 ];
+
+const INLINE_MD_RE = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*)/g;
+
+function renderInlineMarkdown(text: string): ReactNode[] {
+  const parts = text.split(INLINE_MD_RE);
+  return parts.map((part, idx) => {
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return (
+        <strong key={idx} className="font-semibold text-foreground">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
+      return (
+        <code key={idx} className="rounded bg-background/80 px-1 py-0.5 font-mono text-xs">
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    if (part.startsWith("*") && part.endsWith("*") && part.length > 2) {
+      return <em key={idx}>{part.slice(1, -1)}</em>;
+    }
+    return part;
+  });
+}
 
 export function ChatPanel({
   token,
@@ -158,7 +185,7 @@ export function ChatPanel({
               {m.toolInvocations?.map((inv) => (
                 <ToolTraceCard key={inv.toolCallId} invocation={inv as ToolInvocationLike} />
               ))}
-              {m.content}
+              {m.role === "assistant" ? renderInlineMarkdown(m.content) : m.content}
             </div>
           </div>
         ))}
