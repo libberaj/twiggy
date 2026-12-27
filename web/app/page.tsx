@@ -20,6 +20,7 @@ export default function HomePage() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [cart, setCart] = useState<CartView | null>(null);
   const [orders, setOrders] = useState<OrderView[]>([]);
+  const [weatherLabel, setWeatherLabel] = useState<string | null>(null);
   const [voiceOutput, setVoiceOutput] = useState(false);
   const [hinglish, setHinglish] = useState(false);
   const voiceOutputRef = useRef(false);
@@ -87,11 +88,19 @@ export default function HomePage() {
     }
   }, [token, refreshSidebar]);
 
+  useEffect(() => {
+    const city = profile?.city || "Bengaluru";
+    fetch(`/api/weather?city=${encodeURIComponent(city)}`)
+      .then((r) => r.json())
+      .then((d: { weather?: { label?: string } | null }) => setWeatherLabel(d.weather?.label ?? null))
+      .catch(() => {});
+  }, [profile?.city]);
+
   const chatHeaders = useMemo(
     () => (token ? { Authorization: `Bearer ${token}` } : undefined),
     [token],
   );
-  const chatBody = useMemo(() => ({ hinglish }), [hinglish]);
+  const chatBody = useMemo(() => ({ hinglish, city: profile?.city }), [hinglish, profile?.city]);
 
   const { messages, input, handleInputChange, handleSubmit, isLoading, error, append } =
     useChat({
@@ -132,6 +141,7 @@ export default function HomePage() {
         input={input}
         isLoading={isLoading}
         error={error}
+        weatherLabel={weatherLabel}
         voiceOutput={voiceOutput}
         hinglish={hinglish}
         onToggleHinglish={() => setHinglish((v) => !v)}

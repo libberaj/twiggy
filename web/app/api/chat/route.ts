@@ -10,6 +10,7 @@ import {
 } from "ai";
 import { getLlmCandidates, withLlmFallback } from "@/lib/llm";
 import { buildGenieSystemPrompt, getIstMealContext } from "@/lib/prompt";
+import { getCityWeather } from "@/lib/weather";
 
 function adaptMcpTools(rawTools: Record<string, unknown>): ToolSet {
   const adapted: Record<string, unknown> = {};
@@ -206,6 +207,7 @@ export async function POST(req: Request) {
     token?: string;
     stream?: boolean;
     hinglish?: boolean;
+    city?: string;
   };
 
   const token =
@@ -236,13 +238,15 @@ export async function POST(req: Request) {
   });
 
   try {
-    const [rawTools, pastOrdersSummary] = await Promise.all([
+    const [rawTools, pastOrdersSummary, weather] = await Promise.all([
       mcpClient.tools(),
       fetchPastOrdersSummary(token),
+      getCityWeather(body.city || "Bengaluru"),
     ]);
     const tools = adaptMcpTools(rawTools);
     const system = buildGenieSystemPrompt({
       ...getIstMealContext(),
+      weatherSummary: weather ? `${weather.city} (${weather.label}) — ${weather.hint}` : undefined,
       pastOrdersSummary,
       hinglish: body.hinglish === true,
     });

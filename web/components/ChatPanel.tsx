@@ -59,6 +59,7 @@ export function ChatPanel({
   input,
   isLoading,
   error,
+  weatherLabel,
   voiceOutput,
   hinglish,
   onToggleVoiceOutput,
@@ -76,6 +77,7 @@ export function ChatPanel({
   input: string;
   isLoading: boolean;
   error?: Error;
+  weatherLabel?: string | null;
   voiceOutput: boolean;
   hinglish: boolean;
   onToggleVoiceOutput: () => void;
@@ -107,6 +109,7 @@ export function ChatPanel({
               <Badge variant="outline" className="capitalize">
                 {mealSlot}
               </Badge>
+              {weatherLabel && <Badge variant="outline">{weatherLabel}</Badge>}
             </div>
             <p className="text-[11px] text-muted-foreground">
               {profile?.city ?? "Bengaluru"} · {profile?.diet ?? "veg"} ·{" "}
