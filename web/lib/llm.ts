@@ -222,6 +222,8 @@ export function isRetryableLlmError(err: unknown): boolean {
     msg.includes("503") ||
     msg.includes("502") ||
     msg.includes("timeout") ||
+    msg.includes("abort") ||
+    msg.includes("headers") ||
     msg.includes("econnrefused")
   );
 }

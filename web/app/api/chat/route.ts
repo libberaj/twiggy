@@ -186,6 +186,7 @@ async function streamWithFallback(params: {
       tools: params.tools,
       maxSteps: 8,
       maxRetries: 1,
+      abortSignal: AbortSignal.timeout(45_000),
       onError: ({ error }) => {
         streamError = error;
       },
@@ -406,6 +407,7 @@ export async function POST(req: Request) {
           tools,
           maxSteps: 8,
           maxRetries: 1,
+          abortSignal: AbortSignal.timeout(45_000),
         }),
       );
       await mcpClient.close();

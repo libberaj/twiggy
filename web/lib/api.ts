@@ -53,6 +53,7 @@ export interface OrderView {
   createdAt: string;
   orderedAt?: string;
   deliveredAt?: string | null;
+  scheduledOrderId?: string | null;
   scheduledFor?: string | null;
   groupItems?: Array<{ addedByName: string; name: string; quantity: number; lineTotal: number }>;
 }

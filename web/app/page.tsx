@@ -82,18 +82,25 @@ export default function HomePage() {
         fetchOrders(token),
         listGroupOrders(token),
       ]);
+      // Reconcile split-millisecond races where an external worker triggered a scheduled order between calls.
+      const reconciledScheduled = s.scheduledOrders.map((sched) => {
+        if (sched.orderId) return sched;
+        const matched = o.orders.find((ord) => ord.scheduledOrderId === sched.id);
+        return matched ? { ...sched, status: "PLACED" as const, orderId: matched.id } : sched;
+      });
+
       setProfile(p.user);
       setCart(c);
       setOrders(o.orders);
       setGroupOrders(g.groupOrders);
-      setScheduledOrders(s.scheduledOrders);
+      setScheduledOrders(reconciledScheduled);
 
       const nextAnchorsToAdd: ChatOrderAnchor[] = [];
       const movedScheduledIds = new Map<string, number>();
 
       if (!initializedAnchorsRef.current) {
         initializedAnchorsRef.current = true;
-        for (const sched of s.scheduledOrders) {
+        for (const sched of reconciledScheduled) {
           seenScheduledIdsRef.current.add(sched.id);
           if (sched.status === "SCHEDULED" || sched.status === "PROCESSING") {
             if (sched.orderId) seenOrderIdsRef.current.add(sched.orderId);
@@ -109,7 +116,7 @@ export default function HomePage() {
         }
       } else {
         const slot = messagesCountRef.current;
-        for (const sched of s.scheduledOrders) {
+        for (const sched of reconciledScheduled) {
           if (!seenScheduledIdsRef.current.has(sched.id)) {
             seenScheduledIdsRef.current.add(sched.id);
             if (sched.orderId) seenOrderIdsRef.current.add(sched.orderId);

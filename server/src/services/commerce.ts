@@ -203,6 +203,8 @@ function formatCart(
       dishId: i.dishId,
       name: i.dish.name,
       vegType: i.dish.vegType,
+      jainFriendly: i.dish.jainFriendly,
+      allergens: i.dish.allergens,
       price: i.dish.price,
       quantity: i.quantity,
       lineTotal: i.dish.price * i.quantity,
@@ -333,6 +335,7 @@ export async function listUserOrders(userId: string) {
         orderType,
         orderedAt: synced.createdAt.toISOString(),
         deliveredAt: synced.status === "DELIVERED" ? synced.updatedAt.toISOString() : null,
+        scheduledOrderId: scheduled ? scheduled.id : null,
         scheduledFor: scheduled ? scheduled.scheduledFor.toISOString() : null,
         groupItems: group
           ? group.items.map((i) => ({
@@ -369,6 +372,7 @@ export async function getUserOrder(userId: string, orderId: string) {
     orderType,
     orderedAt: synced.createdAt.toISOString(),
     deliveredAt: synced.status === "DELIVERED" ? synced.updatedAt.toISOString() : null,
+    scheduledOrderId: scheduled ? scheduled.id : null,
     scheduledFor: scheduled ? scheduled.scheduledFor.toISOString() : null,
     groupItems: group
       ? group.items.map((i) => ({

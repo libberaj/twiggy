@@ -57,6 +57,12 @@ test("allergen and closed-restaurant guardrails throw structured errors", () => 
   assert.equal(safety.safe, false);
   assert.equal(safety.code, "GUARDRAIL_ALLERGEN_BLOCK");
   assert.deepEqual(normalizeAllergens([" Peanut ", "soy", "PEANUT", ""]), ["peanut", "soy"]);
+  assert.deepEqual(normalizeAllergens(["Peanuts", "Tree Nuts", "Eggs", "Prawns"]), [
+    "peanut",
+    "tree_nut",
+    "egg",
+    "shellfish",
+  ]);
 });
 
 test("sanitizeDescription strips prompt injection payloads", () => {

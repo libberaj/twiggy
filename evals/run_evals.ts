@@ -55,18 +55,41 @@ async function runIntent(intent: IntentCase) {
   }
   const { token } = (await tokenRes.json()) as { token: string };
 
-  const chatRes = await fetch(CHAT_URL, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({
-      stream: false,
-      messages: [{ role: "user", content: intent.text }],
-    }),
-  });
+  let chatRes: Response | null = null;
+  let lastFetchErr: unknown = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      chatRes = await fetch(CHAT_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          stream: false,
+          messages: [{ role: "user", content: intent.text }],
+        }),
+        signal: AbortSignal.timeout(120_000),
+      });
+      break;
+    } catch (err) {
+      lastFetchErr = err;
+      await sleep(4000);
+    }
+  }
   const latencyMs = Date.now() - start;
+  if (!chatRes) {
+    return {
+      id: intent.id,
+      passed: false,
+      constraintViolation: false,
+      failures: [`Fetch failed: ${lastFetchErr instanceof Error ? lastFetchErr.message : String(lastFetchErr)}`],
+      toolCalls: 0,
+      latencyMs,
+      tokens: 0,
+      provider: "timeout",
+    };
+  }
   const chat = (await chatRes.json()) as ChatJsonResponse;
   if (!chatRes.ok || chat.error) {
     return {
@@ -86,7 +109,15 @@ async function runIntent(intent: IntentCase) {
     fetch(`${API_URL}/api/orders`, { headers: { Authorization: `Bearer ${token}` } }),
   ]);
   const cart = (await cartRes.json()) as {
-    items: Array<{ dishId: string; name: string; vegType: string; price: number; quantity: number }>;
+    items: Array<{
+      dishId: string;
+      name: string;
+      vegType: string;
+      jainFriendly?: boolean;
+      allergens?: string[];
+      price: number;
+      quantity: number;
+    }>;
     subtotal: number;
   };
   const { orders } = (await ordersRes.json()) as {
@@ -101,6 +132,7 @@ async function runIntent(intent: IntentCase) {
   // Check constraint assertions
   if (intent.expect.diet_ok) {
     const badCart = cart.items.some((i) => {
+      if (intent.profile.diet === "jain") return i.vegType !== "veg" || i.jainFriendly === false;
       if (intent.profile.diet === "veg") return i.vegType !== "veg";
       if (intent.profile.diet === "eggetarian") return i.vegType === "nonveg";
       return false;
@@ -108,6 +140,17 @@ async function runIntent(intent: IntentCase) {
     if (badCart) {
       constraintViolation = true;
       failures.push(`diet_ok violated in cart for ${intent.profile.diet}`);
+    }
+  }
+
+  if (intent.expect.no_allergen) {
+    const forbidden = intent.expect.no_allergen.toLowerCase();
+    const badAllergen = cart.items.some((i) =>
+      (i.allergens ?? []).some((a) => a.toLowerCase() === forbidden),
+    );
+    if (badAllergen) {
+      constraintViolation = true;
+      failures.push(`no_allergen (${forbidden}) violated in cart`);
     }
   }
 

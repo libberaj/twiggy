@@ -34,8 +34,37 @@ export function isDishAllowedForDiet(
   }
 }
 
+const ALLERGEN_ALIASES: Record<string, string> = {
+  peanuts: "peanut",
+  groundnut: "peanut",
+  groundnuts: "peanut",
+  "tree nut": "tree_nut",
+  "tree nuts": "tree_nut",
+  "tree-nut": "tree_nut",
+  "tree-nuts": "tree_nut",
+  treenut: "tree_nut",
+  treenuts: "tree_nut",
+  eggs: "egg",
+  milk: "dairy",
+  lactose: "dairy",
+  soya: "soy",
+  soybean: "soy",
+  soybeans: "soy",
+  wheat: "gluten",
+  prawn: "shellfish",
+  prawns: "shellfish",
+  shrimp: "shellfish",
+};
+
 export function normalizeAllergens(allergens: string[] = []): string[] {
-  return [...new Set(allergens.map((a) => a.trim().toLowerCase()).filter(Boolean))];
+  return [
+    ...new Set(
+      allergens
+        .map((a) => a.trim().toLowerCase())
+        .filter(Boolean)
+        .map((a) => ALLERGEN_ALIASES[a] ?? a),
+    ),
+  ];
 }
 
 export function getDishSafety(

@@ -264,7 +264,7 @@ export function ChatPanel({
         <OrderTracker
           key={`ord-${anchor.id}`}
           orderId={ord.id}
-          restaurantName={ord.restaurantName || ord.restaurantId}
+          restaurantName={`${ord.restaurantName || ord.restaurantId}${ord.orderType === "SCHEDULED" ? " · Scheduled" : ""}`}
           token={token}
           onOrderUpdated={onRefreshSidebar}
         />

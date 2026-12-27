@@ -37,7 +37,7 @@ export default defineConfig({
       env: {
         ...process.env,
         NEXT_PUBLIC_API_URL: "http://localhost:4456",
-        TWIGGY_MCP_URL: "http://localhost:4456/mcp",
+        MCP_SERVER_URL: "http://localhost:4456/mcp",
         NEXT_DIST_DIR: ".next-e2e",
       },
     },
