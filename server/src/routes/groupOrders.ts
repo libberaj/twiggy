@@ -92,6 +92,16 @@ async function buildGroupOrderView(shareCode: string, browseRestaurantId?: strin
   };
 }
 
+groupOrdersRouter.get("/", requireAuth, async (req: AuthenticatedRequest, res) => {
+  const openGroups = await prisma.groupOrder.findMany({
+    where: { hostUserId: req.user!.id, status: "OPEN" },
+    orderBy: { createdAt: "desc" },
+    take: 5,
+  });
+  const views = await Promise.all(openGroups.map((g) => buildGroupOrderView(g.shareCode)));
+  res.json({ groupOrders: views });
+});
+
 groupOrdersRouter.post("/", requireAuth, async (req: AuthenticatedRequest, res) => {
   const shareCode = crypto.randomBytes(4).toString("hex");
   const groupOrder = await prisma.groupOrder.create({
@@ -172,6 +182,72 @@ groupOrdersRouter.post("/:shareCode/items", async (req, res) => {
         quantity,
       },
     });
+  });
+
+  res.json(await buildGroupOrderView(shareCode));
+});
+
+groupOrdersRouter.post("/:shareCode/add-cart", requireAuth, async (req: AuthenticatedRequest, res) => {
+  const shareCode = String(req.params.shareCode);
+  const group = await prisma.groupOrder.findUnique({
+    where: { shareCode },
+    include: { host: true },
+  });
+  if (!group) throw new HttpError(404, "Group order not found");
+  if (group.status !== "OPEN") {
+    throw new HttpError(409, "Group order has already been placed");
+  }
+
+  const cartItems = await prisma.cartItem.findMany({
+    where: { userId: req.user!.id },
+    include: { dish: { include: { restaurant: true } } },
+  });
+  if (cartItems.length === 0) {
+    throw new HttpError(400, "Your cart is empty");
+  }
+
+  const cartRestaurantId = cartItems[0].dish.restaurantId;
+  if (group.restaurantId && group.restaurantId !== cartRestaurantId) {
+    throw new HttpError(
+      400,
+      `Group order is locked to restaurant ${group.restaurantId}, but your cart has items from ${cartItems[0].dish.restaurant.name} (${cartRestaurantId})`,
+    );
+  }
+
+  for (const item of cartItems) {
+    assertDishSafeForUser(item.dish, group.host, item.dish.restaurant);
+  }
+
+  const addedByName =
+    typeof req.body?.addedByName === "string" && req.body.addedByName.trim()
+      ? req.body.addedByName.trim().slice(0, 50)
+      : req.user!.name;
+
+  await prisma.$transaction(async (tx) => {
+    if (!group.restaurantId) {
+      await tx.groupOrder.update({
+        where: { id: group.id },
+        data: { restaurantId: cartRestaurantId },
+      });
+    }
+    for (const item of cartItems) {
+      await tx.groupOrderItem.upsert({
+        where: {
+          groupOrderId_addedByName_dishId: {
+            groupOrderId: group.id,
+            addedByName,
+            dishId: item.dishId,
+          },
+        },
+        update: { quantity: { increment: item.quantity } },
+        create: {
+          groupOrderId: group.id,
+          addedByName,
+          dishId: item.dishId,
+          quantity: item.quantity,
+        },
+      });
+    }
   });
 
   res.json(await buildGroupOrderView(shareCode));

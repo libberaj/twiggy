@@ -16,10 +16,12 @@ const STEPS = [
 
 export function OrderTracker({
   orderId,
+  restaurantName,
   token,
   onOrderUpdated,
 }: {
   orderId: string;
+  restaurantName?: string;
   token: string;
   onOrderUpdated?: () => void;
 }) {
@@ -64,7 +66,10 @@ export function OrderTracker({
     <Card className="border-primary/30 text-xs">
       <CardContent className="p-3">
         <div className="mb-2 flex items-center justify-between">
-          <div className="font-semibold text-primary">Live Order #{orderId.slice(-6)}</div>
+          <div className="font-semibold text-primary">
+            Live Order #{orderId.slice(-6)}
+            {restaurantName ? ` · ${restaurantName}` : ""}
+          </div>
           <div className="flex items-center gap-2">
             {etaMinutes !== null && status !== "DELIVERED" && status !== "CANCELLED" && (
               <span className="flex items-center gap-1 text-muted-foreground">

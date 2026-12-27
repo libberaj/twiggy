@@ -54,7 +54,7 @@ function renderInlineMarkdown(text: string): ReactNode[] {
 export function ChatPanel({
   token,
   profile,
-  activeOrder,
+  activeOrders,
   messages,
   input,
   isLoading,
@@ -72,7 +72,7 @@ export function ChatPanel({
 }: {
   token: string;
   profile: UserProfile | null;
-  activeOrder?: OrderView;
+  activeOrders: OrderView[];
   messages: Message[];
   input: string;
   isLoading: boolean;
@@ -147,8 +147,18 @@ export function ChatPanel({
       </header>
 
       <div className="flex-1 space-y-4 overflow-y-auto p-5">
-        {activeOrder && (
-          <OrderTracker orderId={activeOrder.id} token={token} onOrderUpdated={onRefreshSidebar} />
+        {activeOrders.length > 0 && (
+          <div className={activeOrders.length > 1 ? "max-h-56 space-y-2 overflow-y-auto pr-1" : "space-y-2"}>
+            {activeOrders.map((order) => (
+              <OrderTracker
+                key={order.id}
+                orderId={order.id}
+                restaurantName={order.restaurantName || order.restaurantId}
+                token={token}
+                onOrderUpdated={onRefreshSidebar}
+              />
+            ))}
+          </div>
         )}
 
         {messages.length === 0 && (

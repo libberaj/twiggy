@@ -9,8 +9,10 @@ import {
   fetchCart,
   fetchOrders,
   fetchProfile,
+  listGroupOrders,
   updateCartItem,
   type CartView,
+  type GroupOrderView,
   type OrderView,
   type UserProfile,
 } from "@/lib/api";
@@ -20,6 +22,7 @@ export default function HomePage() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [cart, setCart] = useState<CartView | null>(null);
   const [orders, setOrders] = useState<OrderView[]>([]);
+  const [groupOrders, setGroupOrders] = useState<GroupOrderView[]>([]);
   const [weatherLabel, setWeatherLabel] = useState<string | null>(null);
   const [voiceOutput, setVoiceOutput] = useState(false);
   const [hinglish, setHinglish] = useState(false);
@@ -63,14 +66,16 @@ export default function HomePage() {
   const refreshSidebar = useCallback(async () => {
     if (!token) return;
     try {
-      const [p, c, o] = await Promise.all([
+      const [p, c, o, g] = await Promise.all([
         fetchProfile(token),
         fetchCart(token),
         fetchOrders(token),
+        listGroupOrders(token),
       ]);
       setProfile(p.user);
       setCart(c);
       setOrders(o.orders);
+      setGroupOrders(g.groupOrders);
     } catch {
       // Token may have expired
     }
@@ -129,14 +134,14 @@ export default function HomePage() {
     return <AuthGate onAuthenticated={setToken} />;
   }
 
-  const activeOrder = orders.find((o) => o.status !== "DELIVERED" && o.status !== "CANCELLED");
+  const activeOrders = orders.filter((o) => o.status !== "DELIVERED" && o.status !== "CANCELLED");
 
   return (
     <div className="grid h-screen grid-cols-1 lg:grid-cols-[1fr_360px]">
       <ChatPanel
         token={token}
         profile={profile}
-        activeOrder={activeOrder}
+        activeOrders={activeOrders}
         messages={messages}
         input={input}
         isLoading={isLoading}
@@ -169,6 +174,7 @@ export default function HomePage() {
         profile={profile}
         cart={cart}
         orders={orders}
+        groupOrders={groupOrders}
         onRefresh={refreshSidebar}
         onOrderUsual={handleOrderUsual}
       />

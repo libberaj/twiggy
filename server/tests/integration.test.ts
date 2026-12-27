@@ -299,6 +299,28 @@ test("group order shared link flow enforces guardrails and host checkout", async
   });
   assert.equal(forbiddenCheckout.status, 403);
 
+  // Host can list open groups and add their solo cart items into the group order
+  const listGroups = await fetch(`${baseUrl}/api/group-orders`, {
+    headers: { Authorization: `Bearer ${hostToken}` },
+  });
+  assert.equal(listGroups.status, 200);
+  const { groupOrders } = (await listGroups.json()) as { groupOrders: Array<{ groupOrder: { shareCode: string } }> };
+  assert.ok(groupOrders.some((g) => g.groupOrder.shareCode === groupOrder.shareCode));
+
+  await fetch(`${baseUrl}/api/cart/items`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${hostToken}` },
+    body: JSON.stringify({ dish_id: "D0001", quantity: 1 }),
+  });
+  const mergeRes = await fetch(`${baseUrl}/api/group-orders/${groupOrder.shareCode}/add-cart`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${hostToken}` },
+    body: "{}",
+  });
+  assert.equal(mergeRes.status, 200);
+  const merged = (await mergeRes.json()) as { subtotal: number };
+  assert.equal(merged.subtotal, 1029);
+
   // Host checks out group order -> PLACED
   const okCheckout = await fetch(`${baseUrl}/api/group-orders/${groupOrder.shareCode}/checkout`, {
     method: "POST",
@@ -308,5 +330,5 @@ test("group order shared link flow enforces guardrails and host checkout", async
   assert.equal(okCheckout.status, 201);
   const { order } = (await okCheckout.json()) as { order: { status: string; totalAmount: number } };
   assert.equal(order.status, "PLACED");
-  assert.equal(order.totalAmount, 686);
+  assert.equal(order.totalAmount, 1029);
 });

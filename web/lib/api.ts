@@ -203,6 +203,17 @@ export async function setGroupOrderItem(
   });
 }
 
+export async function listGroupOrders(token: string) {
+  return apiFetch<{ groupOrders: GroupOrderView[] }>("/api/group-orders", token);
+}
+
+export async function addCartToGroupOrder(token: string, shareCode: string) {
+  return apiFetch<GroupOrderView>(`/api/group-orders/${shareCode}/add-cart`, token, {
+    method: "POST",
+    body: "{}",
+  });
+}
+
 export async function checkoutGroupOrder(
   token: string,
   shareCode: string,

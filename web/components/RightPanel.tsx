@@ -10,6 +10,7 @@ import { Select } from "@/components/ui/select";
 import {
   CITIES,
   DIETS,
+  addCartToGroupOrder,
   checkoutGroupOrder,
   clearUserCart,
   createGroupOrder,
@@ -28,6 +29,7 @@ export function RightPanel({
   profile,
   cart,
   orders,
+  groupOrders,
   onRefresh,
   onOrderUsual,
 }: {
@@ -35,6 +37,7 @@ export function RightPanel({
   profile: UserProfile | null;
   cart: CartView | null;
   orders: OrderView[];
+  groupOrders: GroupOrderView[];
   onRefresh: () => void;
   onOrderUsual: (order: OrderView) => void;
 }) {
@@ -45,18 +48,38 @@ export function RightPanel({
   const [allergensText, setAllergensText] = useState((profile?.allergens ?? []).join(", "));
   const [budget, setBudget] = useState(String(profile?.budget ?? 500));
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
-  const [groupOrder, setGroupOrder] = useState<GroupOrderView | null>(null);
+  const [groupOrder, setGroupOrder] = useState<GroupOrderView | null>(groupOrders[0] ?? null);
   const [groupError, setGroupError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setGroupOrder(groupOrders[0] ?? null);
+  }, [groupOrders]);
 
   async function handleCreateGroup() {
     setGroupError(null);
     const created = await createGroupOrder(token);
     setGroupOrder(await fetchGroupOrder(created.groupOrder.shareCode));
+    onRefresh();
   }
 
   async function handleRefreshGroup() {
     if (!groupOrder) return;
     setGroupOrder(await fetchGroupOrder(groupOrder.groupOrder.shareCode));
+  }
+
+  async function handleAddCartToGroup() {
+    setGroupError(null);
+    try {
+      let targetCode = groupOrder?.groupOrder.shareCode;
+      if (!targetCode) {
+        const created = await createGroupOrder(token);
+        targetCode = created.groupOrder.shareCode;
+      }
+      setGroupOrder(await addCartToGroupOrder(token, targetCode));
+      onRefresh();
+    } catch (err) {
+      setGroupError(err instanceof Error ? err.message : "Failed to add cart to group");
+    }
   }
 
   async function handleCheckoutGroup(highValue = false) {
@@ -205,9 +228,17 @@ export function RightPanel({
         </CardHeader>
         <CardContent className="space-y-2 text-xs">
           {!groupOrder ? (
-            <Button type="button" variant="outline" size="sm" className="w-full" onClick={handleCreateGroup}>
-              Create Shared Group Link
-            </Button>
+            <div className="space-y-2">
+              <Button type="button" variant="outline" size="sm" className="w-full" onClick={handleCreateGroup}>
+                Create Shared Group Link
+              </Button>
+              {cart && cart.items.length > 0 && (
+                <Button type="button" variant="secondary" size="sm" className="w-full" onClick={handleAddCartToGroup}>
+                  Create Group from Current Cart
+                </Button>
+              )}
+              {groupError && <p className="text-red-400">{groupError}</p>}
+            </div>
           ) : (
             <>
               <div className="flex items-center gap-1.5">
@@ -238,8 +269,13 @@ export function RightPanel({
               <div className="text-muted-foreground">
                 {groupOrder.items.length === 0
                   ? "Share link with friends to add items."
-                  : `${groupOrder.items.length} item(s) · ₹${groupOrder.subtotal}`}
+                  : `${groupOrder.items.length} item(s) · ₹${groupOrder.subtotal}${groupOrder.restaurant ? ` · ${groupOrder.restaurant.name}` : ""}`}
               </div>
+              {cart && cart.items.length > 0 && (
+                <Button type="button" variant="secondary" size="sm" className="w-full" onClick={handleAddCartToGroup}>
+                  Add Current Cart to Group
+                </Button>
+              )}
               {groupOrder.items.length > 0 && (
                 <Button type="button" size="sm" className="w-full" onClick={() => handleCheckoutGroup()}>
                   Place Group Order (₹{groupOrder.subtotal})

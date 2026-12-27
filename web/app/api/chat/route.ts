@@ -4,10 +4,12 @@ import {
   formatDataStreamPart,
   generateText,
   streamText,
+  tool,
   type CoreMessage,
   type Message,
   type ToolSet,
 } from "ai";
+import { z } from "zod";
 import { getLlmCandidates, withLlmFallback } from "@/lib/llm";
 import { buildGenieSystemPrompt, getIstMealContext } from "@/lib/prompt";
 import { getCityWeather } from "@/lib/weather";
@@ -29,6 +31,55 @@ function getMcpUrl(): string {
   if (process.env.MCP_SERVER_URL) return process.env.MCP_SERVER_URL;
   const base = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
   return `${base.replace(/\/$/, "")}/mcp`;
+}
+
+function createGroupOrderTool(token: string): ToolSet {
+  const apiBase = getMcpUrl().replace(/\/mcp\/?$/, "");
+  return {
+    manage_group_order: tool({
+      description:
+        "Create a shared group order link, list open group orders, or add the user's current solo cart items into a group order.",
+      parameters: z.object({
+        action: z.enum(["list", "create", "add_cart"]),
+        shareCode: z.string().optional().describe("Existing shareCode for add_cart (auto-uses latest open group or creates one if omitted)"),
+      }),
+      execute: async ({ action, shareCode }) => {
+        const headers = {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        };
+        if (action === "list") {
+          const r = await fetch(`${apiBase}/api/group-orders`, { headers });
+          return r.json();
+        }
+        if (action === "create") {
+          const r = await fetch(`${apiBase}/api/group-orders`, { method: "POST", headers });
+          return r.json();
+        }
+        let target = shareCode;
+        if (!target) {
+          const openRes = await fetch(`${apiBase}/api/group-orders`, { headers });
+          const openData = (await openRes.json()) as {
+            groupOrders?: Array<{ groupOrder: { shareCode: string } }>;
+          };
+          target = openData.groupOrders?.[0]?.groupOrder.shareCode;
+          if (!target) {
+            const created = (await (
+              await fetch(`${apiBase}/api/group-orders`, { method: "POST", headers })
+            ).json()) as { groupOrder: { shareCode: string } };
+            target = created.groupOrder.shareCode;
+          }
+        }
+        const addRes = await fetch(`${apiBase}/api/group-orders/${target}/add-cart`, {
+          method: "POST",
+          headers,
+          body: "{}",
+        });
+        const data = await addRes.json();
+        return addRes.ok ? data : { isError: true, ...data };
+      },
+    }),
+  };
 }
 
 async function fetchPastOrdersSummary(token: string): Promise<string | undefined> {
@@ -243,7 +294,10 @@ export async function POST(req: Request) {
       fetchPastOrdersSummary(token),
       getCityWeather(body.city || "Bengaluru"),
     ]);
-    const tools = adaptMcpTools(rawTools);
+    const tools: ToolSet = {
+      ...adaptMcpTools(rawTools),
+      ...createGroupOrderTool(token),
+    };
     const system = buildGenieSystemPrompt({
       ...getIstMealContext(),
       weatherSummary: weather ? `${weather.city} (${weather.label}) — ${weather.hint}` : undefined,
