@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { Message } from "ai";
 import { Mic, MicOff, Send, Sparkles, Volume2, VolumeX } from "lucide-react";
 import { OrderTracker } from "@/components/OrderTracker";
@@ -79,9 +79,15 @@ export function ChatPanel({
   onQuickPrompt: (prompt: string) => void;
 }) {
   const [listening, setListening] = useState(false);
+  const recognitionRef = useRef<{ stop: () => void } | null>(null);
   const { mealSlot } = getIstMealContext();
 
   function toggleVoiceInput() {
+    if (listening && recognitionRef.current) {
+      recognitionRef.current.stop();
+      setListening(false);
+      return;
+    }
     const win = window as unknown as {
       SpeechRecognition?: new () => any;
       webkitSpeechRecognition?: new () => any;
@@ -92,6 +98,7 @@ export function ChatPanel({
       return;
     }
     const rec = new SpeechRec();
+    recognitionRef.current = rec;
     rec.lang = "en-US";
     rec.interimResults = false;
     setListening(true);
@@ -206,21 +213,21 @@ export function ChatPanel({
       </div>
 
       <form onSubmit={onSubmit} className="flex items-center gap-2 border-t border-border bg-background p-4">
-        <Button
-          type="button"
-          variant={listening ? "destructive" : "outline"}
-          size="icon"
-          onClick={toggleVoiceInput}
-          title="Voice order"
-        >
-          {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
-        </Button>
         <Input
           value={input}
           onChange={onInputChange}
           placeholder="Order food, edit cart, or ask Genie..."
           className="flex-1"
         />
+        <Button
+          type="button"
+          variant={listening ? "destructive" : "outline"}
+          size="icon"
+          onClick={toggleVoiceInput}
+          title={listening ? "Stop voice input" : "Voice order"}
+        >
+          {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+        </Button>
         <Button type="submit" disabled={isLoading || !input.trim()} size="icon">
           <Send className="h-4 w-4" />
         </Button>
