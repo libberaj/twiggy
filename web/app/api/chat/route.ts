@@ -12,6 +12,7 @@ import {
 import { z } from "zod";
 import { getLlmCandidates, withLlmFallback } from "@/lib/llm";
 import { buildGenieSystemPrompt, getIstMealContext } from "@/lib/prompt";
+import { matchDeterministicShortReply } from "@/lib/shortReplies";
 import { getCityWeather } from "@/lib/weather";
 
 function adaptMcpTools(rawTools: Record<string, unknown>): ToolSet {
@@ -306,6 +307,7 @@ export async function POST(req: Request) {
     stream?: boolean;
     hinglish?: boolean;
     city?: string;
+    userName?: string;
   };
 
   const token =
@@ -324,6 +326,49 @@ export async function POST(req: Request) {
     : (rawMessages as CoreMessage[]);
   const messages = trimMessages(converted);
   const shouldStream = body.stream !== false;
+
+  const lastMessage = messages[messages.length - 1];
+  const lastUserText =
+    lastMessage?.role === "user"
+      ? typeof lastMessage.content === "string"
+        ? lastMessage.content
+        : lastMessage.content
+            .filter((p): p is { type: "text"; text: string } => p.type === "text")
+            .map((p) => p.text)
+            .join(" ")
+      : "";
+
+  const fastReply = matchDeterministicShortReply(lastUserText, {
+    hinglish: body.hinglish === true,
+    mealSlot: getIstMealContext().mealSlot,
+    userName: body.userName,
+  });
+
+  if (fastReply) {
+    if (!shouldStream) {
+      return Response.json({
+        text: fastReply,
+        toolCalls: [],
+        toolResults: [],
+        usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
+        provider: "deterministic-fast-path",
+      });
+    }
+    const streamPayload =
+      formatDataStreamPart("text", fastReply) +
+      formatDataStreamPart("finish_message", {
+        finishReason: "stop",
+        usage: { promptTokens: 0, completionTokens: 0 },
+      });
+    return new Response(streamPayload, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/plain; charset=utf-8",
+        "X-Vercel-AI-Data-Stream": "v1",
+        "X-Genie-Fast-Path": "deterministic",
+      },
+    });
+  }
 
   const mcpClient = await experimental_createMCPClient({
     transport: {

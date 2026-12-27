@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Clock, Copy, ExternalLink, RotateCcw, ShoppingBag, Trash2, User, Users } from "lucide-react";
+import { OrderDetailModal, type OrderDetailSelection } from "@/components/OrderDetailModal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -52,6 +53,8 @@ export function RightPanel({
   const [allergensText, setAllergensText] = useState((profile?.allergens ?? []).join(", "));
   const [budget, setBudget] = useState(String(profile?.budget ?? 500));
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [selectedDetail, setSelectedDetail] = useState<OrderDetailSelection | null>(null);
   const [groupOrder, setGroupOrder] = useState<GroupOrderView | null>(groupOrders[0] ?? null);
   const [groupError, setGroupError] = useState<string | null>(null);
 
@@ -116,7 +119,18 @@ export function RightPanel({
     e.preventDefault();
     setSaving(true);
     setSavedMsg(null);
+    setProfileError(null);
     try {
+      const parsedBudget = Number(budget);
+      if (!Number.isInteger(parsedBudget) || parsedBudget < 50 || parsedBudget > 100000) {
+        setProfileError("Budget must be a whole number between ₹50 and ₹1,00,000");
+        return;
+      }
+      const trimmedAddress = address.trim();
+      if (trimmedAddress.length < 5) {
+        setProfileError("Delivery address must be at least 5 characters");
+        return;
+      }
       const allergens = allergensText
         .split(",")
         .map((s) => s.trim().toLowerCase())
@@ -124,12 +138,14 @@ export function RightPanel({
       await patchProfile(token, {
         diet,
         city,
-        address: address || undefined,
+        address: trimmedAddress,
         allergens,
-        budget: Number(budget) || 500,
+        budget: parsedBudget,
       });
       setSavedMsg("Saved");
       onRefresh();
+    } catch (err) {
+      setProfileError(err instanceof Error ? err.message : "Failed to save profile");
     } finally {
       setSaving(false);
     }
@@ -354,6 +370,11 @@ export function RightPanel({
               </Button>
               {savedMsg && <span className="text-emerald-400">{savedMsg}</span>}
             </div>
+            {profileError && (
+              <p className="text-xs text-red-400" data-testid="profile-error">
+                {profileError}
+              </p>
+            )}
           </form>
         </CardContent>
       </Card>
@@ -373,18 +394,29 @@ export function RightPanel({
           ) : (
             <div className="space-y-2 text-xs">
               {orders.slice(0, 5).map((order) => (
-                <div key={order.id} className="rounded-lg border border-border bg-background/70 p-2">
+                <button
+                  key={order.id}
+                  type="button"
+                  data-testid={`past-order-${order.id}`}
+                  onClick={() => setSelectedDetail({ kind: "order", order })}
+                  className="w-full rounded-lg border border-border bg-background/70 p-2 text-left transition hover:border-primary/50"
+                >
                   <div className="flex items-center justify-between font-medium">
                     <span>{order.restaurantName || order.restaurantId}</span>
                     <span>₹{order.totalAmount}</span>
                   </div>
                   <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                    <Badge variant="secondary">{order.status}</Badge>
+                    <div className="flex items-center gap-1">
+                      <Badge variant="outline" className="text-[10px]">
+                        {order.orderType || "INDIVIDUAL"}
+                      </Badge>
+                      <Badge variant="secondary">{order.status}</Badge>
+                    </div>
                     <span className="truncate">
                       {order.itemsJson.map((i) => `${i.quantity}x ${i.name}`).join(", ")}
                     </span>
                   </div>
-                </div>
+                </button>
               ))}
             </div>
           )}
@@ -399,47 +431,71 @@ export function RightPanel({
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-2 text-xs">
-            {scheduledOrders.slice(0, 5).map((s) => (
-              <div key={s.id} className="rounded-lg border border-border bg-background/70 p-2 space-y-1">
-                <div className="flex items-center justify-between font-medium">
-                  <span>
-                    {s.quantity}x {s.dishName}
-                  </span>
-                  <span>₹{s.totalAmount}</span>
-                </div>
-                <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                  <span>
-                    {s.restaurantName} ·{" "}
-                    {new Date(s.scheduledFor).toLocaleTimeString([], {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <Badge variant={s.status === "FAILED" ? "destructive" : "secondary"}>
-                      {s.status}
-                    </Badge>
-                    {s.status === "SCHEDULED" && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={async () => {
-                          await cancelScheduledOrderApi(token, s.id);
-                          onRefresh();
-                        }}
-                      >
-                        Cancel
-                      </Button>
-                    )}
+            {scheduledOrders.slice(0, 5).map((s) => {
+              const linkedOrder = s.orderId ? orders.find((o) => o.id === s.orderId) ?? null : null;
+              return (
+                <div
+                  key={s.id}
+                  role="button"
+                  tabIndex={0}
+                  data-testid={`scheduled-order-${s.id}`}
+                  onClick={() => setSelectedDetail({ kind: "scheduled", scheduled: s, linkedOrder })}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setSelectedDetail({ kind: "scheduled", scheduled: s, linkedOrder });
+                    }
+                  }}
+                  className="cursor-pointer rounded-lg border border-border bg-background/70 p-2 space-y-1 transition hover:border-primary/50"
+                >
+                  <div className="flex items-center justify-between font-medium">
+                    <span>
+                      {s.quantity}x {s.dishName}
+                    </span>
+                    <span>₹{s.totalAmount}</span>
                   </div>
+                  <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                    <span>
+                      {s.restaurantName} ·{" "}
+                      {new Date(s.scheduledFor).toLocaleTimeString([], {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <Badge variant={s.status === "FAILED" ? "destructive" : "secondary"}>
+                        {s.status}
+                      </Badge>
+                      {s.status === "SCHEDULED" && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={async (e) => {
+                            e.stopPropagation();
+                            await cancelScheduledOrderApi(token, s.id);
+                            onRefresh();
+                          }}
+                        >
+                          Cancel
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                  {s.failureReason && <div className="text-[11px] text-red-400">{s.failureReason}</div>}
                 </div>
-                {s.failureReason && <div className="text-[11px] text-red-400">{s.failureReason}</div>}
-              </div>
-            ))}
+              );
+            })}
           </CardContent>
         </Card>
       )}
+      <OrderDetailModal
+        selection={selectedDetail}
+        token={token}
+        onClose={() => setSelectedDetail(null)}
+        onRefresh={onRefresh}
+        onOrderUsual={onOrderUsual}
+      />
     </aside>
   );
 }

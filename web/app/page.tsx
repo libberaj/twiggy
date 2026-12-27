@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useChat } from "@ai-sdk/react";
 import { AuthGate } from "@/components/AuthGate";
-import { ChatPanel } from "@/components/ChatPanel";
+import { ChatPanel, type ChatOrderAnchor } from "@/components/ChatPanel";
 import { RightPanel } from "@/components/RightPanel";
 import {
   fetchCart,
@@ -29,8 +29,13 @@ export default function HomePage() {
   const [weatherLabel, setWeatherLabel] = useState<string | null>(null);
   const [voiceOutput, setVoiceOutput] = useState(false);
   const [hinglish, setHinglish] = useState(false);
+  const [chatAnchors, setChatAnchors] = useState<ChatOrderAnchor[]>([]);
   const voiceOutputRef = useRef(false);
   const lastSpokenIdRef = useRef<string | null>(null);
+  const seenOrderIdsRef = useRef<Set<string>>(new Set());
+  const seenScheduledIdsRef = useRef<Set<string>>(new Set());
+  const initializedAnchorsRef = useRef(false);
+  const messagesCountRef = useRef(0);
 
   useEffect(() => {
     voiceOutputRef.current = voiceOutput;
@@ -81,6 +86,52 @@ export default function HomePage() {
       setOrders(o.orders);
       setGroupOrders(g.groupOrders);
       setScheduledOrders(s.scheduledOrders);
+
+      setChatAnchors((prev) => {
+        const next = [...prev];
+        if (!initializedAnchorsRef.current) {
+          for (const sched of s.scheduledOrders) {
+            seenScheduledIdsRef.current.add(sched.id);
+            if (sched.orderId) seenOrderIdsRef.current.add(sched.orderId);
+            if (sched.status === "SCHEDULED" || sched.status === "PROCESSING") {
+              next.push({ kind: "scheduled", id: sched.id, afterMessageCount: 0 });
+            }
+          }
+          for (const ord of o.orders) {
+            const alreadySeen = seenOrderIdsRef.current.has(ord.id);
+            seenOrderIdsRef.current.add(ord.id);
+            if (!alreadySeen && ord.status !== "DELIVERED" && ord.status !== "CANCELLED") {
+              next.push({ kind: "order", id: ord.id, afterMessageCount: 0 });
+            }
+          }
+          initializedAnchorsRef.current = true;
+          return next;
+        }
+
+        const slot = messagesCountRef.current;
+        for (const sched of s.scheduledOrders) {
+          if (!seenScheduledIdsRef.current.has(sched.id)) {
+            seenScheduledIdsRef.current.add(sched.id);
+            if (sched.orderId) seenOrderIdsRef.current.add(sched.orderId);
+            next.push({ kind: "scheduled", id: sched.id, afterMessageCount: slot });
+          } else if (sched.orderId && !seenOrderIdsRef.current.has(sched.orderId)) {
+            seenOrderIdsRef.current.add(sched.orderId);
+            const idx = next.findIndex((a) => a.kind === "scheduled" && a.id === sched.id);
+            if (idx >= 0) {
+              next[idx] = { ...next[idx], afterMessageCount: slot };
+            } else {
+              next.push({ kind: "scheduled", id: sched.id, afterMessageCount: slot });
+            }
+          }
+        }
+        for (const ord of o.orders) {
+          if (!seenOrderIdsRef.current.has(ord.id)) {
+            seenOrderIdsRef.current.add(ord.id);
+            next.push({ kind: "order", id: ord.id, afterMessageCount: slot });
+          }
+        }
+        return next;
+      });
     } catch {
       // Token may have expired
     }
@@ -92,6 +143,10 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
+    seenOrderIdsRef.current.clear();
+    seenScheduledIdsRef.current.clear();
+    initializedAnchorsRef.current = false;
+    setChatAnchors([]);
     if (token) {
       window.localStorage.setItem("twiggy_token", token);
       refreshSidebar();
@@ -99,7 +154,12 @@ export default function HomePage() {
   }, [token, refreshSidebar]);
 
   useEffect(() => {
-    if (!token || !scheduledOrders.some((s) => s.status === "SCHEDULED")) return;
+    if (
+      !token ||
+      !scheduledOrders.some((s) => s.status === "SCHEDULED" || s.status === "PROCESSING")
+    ) {
+      return;
+    }
     const timer = setInterval(refreshSidebar, 5000);
     return () => clearInterval(timer);
   }, [token, scheduledOrders, refreshSidebar]);
@@ -116,10 +176,22 @@ export default function HomePage() {
     () => (token ? { Authorization: `Bearer ${token}` } : undefined),
     [token],
   );
-  const chatBody = useMemo(() => ({ hinglish, city: profile?.city }), [hinglish, profile?.city]);
+  const chatBody = useMemo(
+    () => ({ hinglish, city: profile?.city, userName: profile?.name }),
+    [hinglish, profile?.city, profile?.name],
+  );
 
-  const { messages, input, handleInputChange, handleSubmit, isLoading, error, append } =
-    useChat({
+  const {
+    messages,
+    setMessages,
+    reload,
+    input,
+    handleInputChange,
+    handleSubmit,
+    isLoading,
+    error,
+    append,
+  } = useChat({
       api: "/api/chat",
       headers: chatHeaders,
       body: chatBody,
@@ -131,6 +203,26 @@ export default function HomePage() {
         }
       },
     });
+  messagesCountRef.current = messages.length;
+
+  async function handleEditMessage(index: number, newText: string) {
+    const trimmed = newText.trim();
+    if (!trimmed || isLoading) return;
+    setChatAnchors((prev) =>
+      prev.map((a) => (a.afterMessageCount > index ? { ...a, afterMessageCount: index + 1 } : a)),
+    );
+    setMessages(messages.slice(0, index));
+    await append({ role: "user", content: trimmed });
+  }
+
+  async function handleRerunFromMessage(index: number) {
+    if (isLoading || index < 0 || index >= messages.length) return;
+    setChatAnchors((prev) =>
+      prev.map((a) => (a.afterMessageCount > index + 1 ? { ...a, afterMessageCount: index + 1 } : a)),
+    );
+    setMessages(messages.slice(0, index + 1));
+    await reload();
+  }
 
   async function handleOrderUsual(order: OrderView) {
     if (!token) return;
@@ -145,14 +237,14 @@ export default function HomePage() {
     return <AuthGate onAuthenticated={setToken} />;
   }
 
-  const activeOrders = orders.filter((o) => o.status !== "DELIVERED" && o.status !== "CANCELLED");
-
   return (
     <div className="grid h-screen grid-cols-1 lg:grid-cols-[1fr_360px]">
       <ChatPanel
         token={token}
         profile={profile}
-        activeOrders={activeOrders}
+        orders={orders}
+        scheduledOrders={scheduledOrders}
+        chatAnchors={chatAnchors}
         messages={messages}
         input={input}
         isLoading={isLoading}
@@ -179,6 +271,8 @@ export default function HomePage() {
         onInputChange={handleInputChange}
         onSubmit={handleSubmit}
         onQuickPrompt={(q) => append({ role: "user", content: q })}
+        onEditMessage={handleEditMessage}
+        onRerunFromMessage={handleRerunFromMessage}
       />
       <RightPanel
         token={token}

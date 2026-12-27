@@ -45,11 +45,16 @@ export interface OrderView {
   restaurantId: string;
   restaurantName?: string;
   status: "PLACED" | "ACCEPTED" | "PREPARING" | "OUT_FOR_DELIVERY" | "DELIVERED" | "CANCELLED";
+  orderType?: "INDIVIDUAL" | "GROUP" | "SCHEDULED";
   itemsJson: CartItemView[];
   totalAmount: number;
   etaMinutes: number;
   deliveryAddress: string;
   createdAt: string;
+  orderedAt?: string;
+  deliveredAt?: string | null;
+  scheduledFor?: string | null;
+  groupItems?: Array<{ addedByName: string; name: string; quantity: number; lineTotal: number }>;
 }
 
 async function apiFetch<T>(path: string, token?: string | null, init?: RequestInit): Promise<T> {
