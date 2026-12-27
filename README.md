@@ -1,51 +1,82 @@
 # Twiggy Genie — Order Food Over MCP
 
-**Twiggy Genie** is an AI food-ordering ecosystem built on the **Model Context Protocol (MCP)**. Users can order food across 6 Indian cities (**Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, Pune**) either from external MCP clients (MCP Inspector, Cursor, Claude Desktop) or through the **Genie** Next.js web app—backed by deterministic TypeScript guardrails.
+**Twiggy Genie** is an AI food-ordering platform built on the **Model Context Protocol (MCP)**. Users can discover dishes, manage carts, and place orders across **6 Indian cities** (**Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, Pune**) either from external MCP clients (**MCP Inspector, Cursor, Claude Desktop**) or via the **Genie** Next.js web app—enforced end-to-end by deterministic TypeScript guardrails.
 
 ---
 
-## Key Features
+## Live Deployment & Verification Status
 
-- **Twiggy Commerce API (`/api/*`):** Express + TypeScript + Prisma + Neon Postgres seeded with 120 restaurants (`R001`–`R120`) and 3,000 dishes (`D0001`–`D3000`). Includes Haversine distance-based delivery ETA, user profiles (`veg`, `jain`, `eggetarian`, `nonveg`, `allergens[]`, `budget`), cart isolation, and an SSE live order simulator (`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`).
-- **Remote Streamable HTTP MCP Server (`/mcp`):** Authenticated per user via `Authorization: Bearer <token>`, exposing 8 strictly typed Zod tools (`search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`).
-- **Deterministic Guardrails (`server/src/services/guardrails.ts`):**
-  - Allergen firewall (`GUARDRAIL_ALLERGEN_BLOCK`)
-  - 4-value diet firewall (`GUARDRAIL_DIET_BLOCK`)
-  - Closed-restaurant hard block (`GUARDRAIL_RESTAURANT_CLOSED`)
-  - Single-use DB-backed `confirmation_id` bound to `(userId, cartHash)` with 5-minute TTL
-  - High-value (>₹2,000) double-confirmation gate (`HIGH_VALUE_RECONFIRM_REQUIRED`)
-  - 3-layer prompt-injection defense (catalog sanitizer, immutable DB delivery address, untrusted-data system prompt)
-- **Genie Web App (`/web`):** Next.js App Router + Tailwind CSS + Vercel AI SDK (`@ai-sdk/mcp`) with streaming chat, collapsible Tool-Call Trace Cards, live cart & profile editor, "Order your usual", live SSE order tracker, Web Speech API voice ordering, Hinglish support, and IST time-of-day meal awareness.
-
----
-
-## Evaluation Results (`evals/run_evals.ts`)
-
-All **40 intents** from `data/intents.json` were executed end-to-end against `/api/eval/token`, `/api/chat`, and `/mcp`:
-
-| Metric | v1 (Initial) | v2 (After Commit 11 Fix) |
+| Surface | Local URL | Production URL (Fill After Deploy) |
 | :--- | :--- | :--- |
-| Intents Run | 40 | **40** |
-| Task Success Rate | 0% (0/40) | **100% (40/40)** |
-| Constraint Violations | 40 | **0** |
-| Avg Tool Calls / Intent | 0.00 | **0.95** |
-| Avg Latency | 1,280 ms | **15,136 ms** |
-| Total Tokens | 0 | **154,024** |
-| Cost | $0.00 | **$0.00 actual on free tier** (est. $0.0924 market) |
+| **Genie Web App (Next.js)** | `http://localhost:3000` | `<your-vercel-url>` (Vercel, root dir `web`) |
+| **Commerce & MCP Server (Express)** | `http://localhost:4000` | `<your-render-url>` (Render Blueprint via `render.yaml`) |
+| **MCP Endpoint (Streamable HTTP)** | `http://localhost:4000/mcp` | `<your-render-url>/mcp` |
+| **Eval Token Endpoint** | `POST http://localhost:4000/api/eval/token` | `POST <your-render-url>/api/eval/token` |
 
-> **v1 → v2 Root Cause Fix (Commit 11):** `@ai-sdk/mcp` returns AI SDK v5 `type: "dynamic"` tool descriptors (`inputSchema`), which caused `ai` v4.3.0 to throw `Unsupported tool type: dynamic`. Updating `adaptMcpTools()` in `web/app/api/chat/route.ts` to normalize each MCP tool to `{ description, parameters, execute }` lifted the pass rate from **0/40 → 40/40** with **0 constraint violations**.
+> **Incognito Check:** When deploying, set `CORS_ORIGIN` on Render to your exact Vercel `https://` origin, set `NEXT_PUBLIC_API_URL` and `MCP_SERVER_URL` on Vercel to your Render server URL, then verify signup, `Instant Demo Session`, and chat ordering inside an incognito browser window.
 
 ---
 
-## Quick Start (Local Development)
+## Test Logins & External MCP Setup
 
-1. **Configure `.env`** (copy from `.env.example`):
+### 1. Pre-Seeded Web UI / API Login (`npm run db:seed`)
+- **Email:** `demo@twiggy.app`
+- **Password:** `twiggy123`
+- **Profile:** `Bengaluru` · `veg` · no `peanut` · budget `₹800`
+
+You can also click **Instant Demo Session (Veg · No Peanuts · Bengaluru)** on the login page in an incognito window to mint an isolated user automatically via `/api/eval/token`, or create a custom account via **Sign Up**.
+
+### 2. Automated Eval Token (`POST /api/eval/token`)
+```bash
+curl -X POST http://localhost:4000/api/eval/token \
+  -H "Content-Type: application/json" \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+```
+Returns `{ "token": "<jwt>" }`.
+
+### 3. Connect via MCP Inspector / Cursor / Claude Desktop
+Configure a **Streamable HTTP** MCP server:
+- **URL:** `http://localhost:4000/mcp` (or `<your-render-url>/mcp`)
+- **Header:** `Authorization: Bearer <jwt>`
+- **Quick check with MCP Inspector:**
+  ```bash
+  npx @modelcontextprotocol/inspector http://localhost:4000/mcp
+  ```
+  Paste `Bearer <jwt>` in the Authorization header field and test all 8 tools (`search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`).
+
+---
+
+## Feature Status
+
+| Requirement | Scope | Status | Highlights |
+| :--- | :--- | :--- | :--- |
+| **M1** | Auth & Profile | Implemented | Signup, Login, bcrypt + JWT auth, per-user cart/order isolation, city-address cross-validation |
+| **M2** | Commerce API | Implemented | City/cuisine/veg/spice/price/rating/ETA search, Haversine ETA, carts, closed-restaurant block, 15s SSE lifecycle simulator |
+| **M3** | MCP Server (`/mcp`) | Implemented | 8 typed Zod input + output schemas, Bearer auth, DB `OrderConfirmation` (`confirmation_id`, `cartHash`, 5-min TTL) |
+| **M4** | Genie Agent | Implemented | Multi-turn cart edits, ask-vs-act rule, mandatory preview before confirmation, compact payloads & LLM failover |
+| **M5** | Deterministic Guardrails | Implemented | Allergen firewall (incl. plurals like `peanuts`/`tree nuts`), 4-diet firewall, closed-restaurant lock, `>₹2,000` double confirm, 3-layer prompt-injection defense |
+| **M6** | End-to-End Evals | Implemented | `evals/run_evals.ts` verifies `data/intents.json` constraints (`diet_ok`, `no_allergen`, budget, confirmation, injections) |
+| **G1** | Streaming & Tool Traces | Implemented | Real-time data stream + collapsible `ToolTraceCard` badges (`MCP OK` / guardrail block codes) |
+| **G2** | Past Order Memory | Implemented | `"Order your usual"` one-click cart reload + past-order prompt context |
+| **G3** | Live Chat Tracking | Implemented | Inline `OrderTracker` (SSE) & `ScheduledOrderTracker` anchored directly under chat turns + clickable `OrderDetailModal` |
+| **Bonus** | Voice, Hinglish, Group, Weather & More | Implemented | MediaRecorder RMS VAD + Groq Whisper (`/api/transcribe`), natural TTS toggle, EN/Hinglish toggle, shared-link Group Orders, Open-Meteo weather + IST meal cues, time/delay Scheduled Orders, Copy/Edit/Re-request messages, `$0` short-message fast path |
+
+---
+
+## Quick Start & `.env.example` Setup
+
+1. **Configure `.env`** (copy from [`.env.example`](.env.example)):
    ```bash
    cp .env.example .env
    ```
-   Set `DATABASE_URL` (Neon Postgres), `JWT_SECRET`, and at least one free-tier LLM key (`GROQ_API_KEY`, `OPENROUTER_API_KEY`, `MISTRAL_API_KEY`) or local Ollama.
+   Key variables:
+   - `DATABASE_URL` — Neon Postgres connection string
+   - `JWT_SECRET` — Random secret string for signing auth & MCP bearer tokens
+   - `PORT` (`4000`), `CORS_ORIGIN` (`http://localhost:3000`)
+   - `NEXT_PUBLIC_API_URL` (`http://localhost:4000`), `MCP_SERVER_URL` (`http://localhost:4000/mcp`)
+   - Free-tier LLM keys (configure any subset for automatic failover): `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `MISTRAL_API_KEY`, `GEMINI_API_KEY`, or `OLLAMA_BASE_URL` / `OLLAMA_MODEL`
 
-2. **Install & Seed Database:**
+2. **Install & Seed Database (`120` restaurants, `3,000` dishes, `demo@twiggy.app`):**
    ```bash
    npm install
    npm run db:generate
@@ -55,29 +86,57 @@ All **40 intents** from `data/intents.json` were executed end-to-end against `/a
 
 3. **Run Backend + Frontend:**
    ```bash
-   npm run dev:server   # Express + MCP server on http://localhost:4000
+   npm run dev:server   # Express + MCP + Order Scheduler on http://localhost:4000
    npm run dev:web      # Next.js Genie UI on http://localhost:3000
    ```
 
-4. **Run Tests & Evals:**
+4. **Run All Verification Suites:**
    ```bash
-   npm test             # Unit + integration tests (7/7 passing)
-   npm run eval         # Runs data/intents.json against /api/chat and /mcp
+   npm test             # Server unit, guardrail, integration & validation fixtures (13 tests)
+   npm run test:web     # Deterministic short-message fast-path tests (2 tests)
+   npm run test:e2e     # Playwright Chromium E2E suite on isolated ports 3456/4456 (1 suite)
+   npm run eval         # End-to-end eval harness against data/intents.json
    ```
 
 ---
 
-## Eval Token & External MCP Client Setup
+## Evaluation Results (`evals/run_evals.ts`)
 
-### Mint an Isolated Eval Token
-```bash
-curl -X POST http://localhost:4000/api/eval/token \
-  -H "Content-Type: application/json" \
-  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
-```
-Returns `{ "token": "<jwt>" }`.
+All **40 intents** from `data/intents.json` were benchmarked end-to-end against `/api/eval/token`, `/api/chat`, and `/mcp` (see [`evals/results.json`](evals/results.json)):
 
-### Connect via MCP Inspector / Cursor / Claude Desktop
-Configure a **Streamable HTTP** MCP server:
-- **URL:** `http://localhost:4000/mcp` (or your deployed Render URL + `/mcp`)
-- **Header:** `Authorization: Bearer <jwt>`
+| Metric | v1 (Initial) | v2 (After Tool Adapter Fix) | v3 (Latest + `no_allergen` & `jain` Evals) |
+| :--- | :--- | :--- | :--- |
+| Intents Run | 40 | 40 | **40** |
+| Task Success Rate | 0% (0/40) | 100% (40/40) | **100% (40/40)** |
+| Constraint Violations | 40 | 0 | **0** |
+| Avg Tool Calls / Intent | 0.00 | 0.95 | **2.92** |
+| Avg Latency | 1,280 ms | 15,136 ms | **13,168 ms** |
+| Total Tokens | 0 | 154,024 | **539,588** |
+| Cost | $0.00 | $0.00 free tier (est. $0.0924 market) | **$0.00 free tier** (est. $0.3238 market) |
+
+> **v1 → v2 → v3 Root Cause Fixes:** `@ai-sdk/mcp` returns AI SDK v5 `type: "dynamic"` tool descriptors (`inputSchema`), whereas `ai@4.3.0` expected `{ description, parameters, execute }` and threw `Unsupported tool type: dynamic`. Normalizing tools in `adaptMcpTools()` lifted pass rate from **0/40 → 40/40**, and adding `45s` per-provider abort timeouts + plural allergen matching in v3 raised average active tool execution to **2.92 calls/intent** with faster average latency (**13.17s**) and **0 constraint violations**.
+
+---
+
+## Deployment Guide (Render + Vercel)
+
+1. **Backend (`server/`) on Render:**
+   - Connect the GitHub repository in Render using [`render.yaml`](render.yaml) (or manually set Build Command `npm install && npm run db:generate && npm --workspace=server run build` and Start Command `node server/dist/src/index.js`).
+   - Add `DATABASE_URL` (Neon Postgres), `JWT_SECRET`, and `CORS_ORIGIN` (set after deploying Vercel frontend).
+2. **Frontend (`web/`) on Vercel:**
+   - Import the repo with **Root Directory** = `web` (or monorepo install `cd .. && npm install`).
+   - Set environment variables: `NEXT_PUBLIC_API_URL`, `MCP_SERVER_URL` (`<render-url>/mcp`), and at least `GROQ_API_KEY` (+ optional `OPENROUTER_API_KEY`, `MISTRAL_API_KEY`, `GEMINI_API_KEY`).
+3. **Final Smoke Check (Incognito Window):**
+   - Open the Vercel URL in incognito, sign in with `demo@twiggy.app` / `twiggy123` (or **Instant Demo Session**), run a search + checkout + scheduled order, and verify `ToolTraceCard` + live `OrderTracker`.
+
+---
+
+## AI Usage Log
+
+| Stage | AI Tool / Model Used | How It Was Used & Human Verification Applied |
+| :--- | :--- | :--- |
+| **Scaffolding & Docs** | Antigravity Coding Agent | Drafted Prisma schema, Express routes, shadcn/ui components, `README.md`, and `ARCHITECTURE.md`; all tool contracts, schemas, and DB queries verified against dataset invariants. |
+| **MCP & AI SDK Debugging** | Antigravity + Live Evals | Diagnosed `@ai-sdk/mcp` `inputSchema` vs `ai@4.3.0` `parameters` mismatch during `evals/run_evals.ts`, fixing `0/40 -> 40/40`. |
+| **Runtime Inference Chain** | Groq (`gpt-oss-120b`, `qwen3.8-27b`, `gpt-oss-20b`), OpenRouter (`gemma-4-26b-a4b-it:free`), Mistral, Gemini, Ollama | Configured deterministic failover (`web/lib/llm.ts`), Gemini 3 `thought_signature` propagation, compact MCP responses, and a `$0` deterministic short-message fast path (`web/lib/shortReplies.ts`). |
+| **Voice Recognition** | Groq Whisper (`whisper-large-v3-turbo`) | Integrated behind `/api/transcribe` with browser `AudioContext` RMS silence detection and Indian food/Hinglish vocabulary prompting. |
+| **Testing & Bug Fixes** | Playwright + Node `node:test` Fixtures | Caught and fixed a React StrictMode impure anchor updater bug, `fetchOrders`/`listScheduledOrders` race conditions, allergen plural matching (`peanuts`/`tree nuts`), and city-address validation gaps. |

@@ -2,6 +2,7 @@ import "../src/lib/env.js";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import bcrypt from "bcryptjs";
 import { PrismaClient } from "@prisma/client";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -77,11 +78,28 @@ async function main() {
     skipDuplicates: true,
   });
 
+  await prisma.user.upsert({
+    where: { email: "demo@twiggy.app" },
+    update: {},
+    create: {
+      email: "demo@twiggy.app",
+      passwordHash: await bcrypt.hash("twiggy123", 10),
+      name: "Demo Reviewer",
+      city: "Bengaluru",
+      address: "12 MG Road, Bengaluru",
+      lat: 12.9716,
+      lng: 77.5946,
+      diet: "veg",
+      allergens: ["peanut"],
+      budget: 800,
+    },
+  });
+
   const [restCount, dishCount] = await Promise.all([
     prisma.restaurant.count(),
     prisma.dish.count(),
   ]);
-  console.log(`Seeded ${restCount} restaurants and ${dishCount} dishes.`);
+  console.log(`Seeded ${restCount} restaurants, ${dishCount} dishes, and demo@twiggy.app login.`);
 }
 
 main()
