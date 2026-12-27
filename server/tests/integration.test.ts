@@ -180,3 +180,81 @@ test("MCP end-to-end order lifecycle, injection sanitization, and >2000 high-val
   const cancelled = JSON.parse(cancelResp.result.content[0].text);
   assert.equal(cancelled.order.status, "CANCELLED");
 });
+
+test("signup, login, profile auth, and strict per-user isolation", async () => {
+  const email = `auth_${Date.now()}_${Math.random().toString(36).slice(2)}@twiggy.local`;
+  const signupRes = await fetch(`${baseUrl}/api/auth/signup`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      email,
+      password: "secret123",
+      name: "Test User",
+      city: "Mumbai",
+      diet: "veg",
+    }),
+  });
+  assert.equal(signupRes.status, 201);
+  const signupData = (await signupRes.json()) as { token: string; user: Record<string, unknown> };
+  assert.ok(signupData.token);
+  assert.equal(signupData.user.passwordHash, undefined);
+
+  // Duplicate signup rejected with 409
+  const dupRes = await fetch(`${baseUrl}/api/auth/signup`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password: "secret123", name: "Dup" }),
+  });
+  assert.equal(dupRes.status, 409);
+
+  // Wrong password rejected with 401; valid password returns 200
+  const badLogin = await fetch(`${baseUrl}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password: "wrong" }),
+  });
+  assert.equal(badLogin.status, 401);
+
+  const okLogin = await fetch(`${baseUrl}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password: "secret123" }),
+  });
+  assert.equal(okLogin.status, 200);
+
+  // Profile requires valid Bearer token
+  const unauthProfile = await fetch(`${baseUrl}/api/profile`);
+  assert.equal(unauthProfile.status, 401);
+
+  const profileRes = await fetch(`${baseUrl}/api/profile`, {
+    headers: { Authorization: `Bearer ${signupData.token}` },
+  });
+  assert.equal(profileRes.status, 200);
+
+  // Cross-user isolation: User A places order, User B cannot view cart or order
+  const userA = signupData.token;
+  const userB = await getEvalToken({ diet: "veg", allergens: [], city: "Mumbai" });
+
+  await mcpCall(userA, "tools/call", { name: "add_to_cart", arguments: { dish_id: "D0001", quantity: 1 } });
+  const prevA = JSON.parse(
+    (await mcpCall(userA, "tools/call", { name: "preview_order", arguments: {} })).result.content[0].text,
+  );
+  const orderA = JSON.parse(
+    (
+      await mcpCall(userA, "tools/call", {
+        name: "place_order",
+        arguments: { confirmation_id: prevA.confirmation_id },
+      })
+    ).result.content[0].text,
+  ).order;
+
+  const cartB = await (
+    await fetch(`${baseUrl}/api/cart`, { headers: { Authorization: `Bearer ${userB}` } })
+  ).json();
+  assert.equal(cartB.items.length, 0);
+
+  const orderBView = await fetch(`${baseUrl}/api/orders/${orderA.id}`, {
+    headers: { Authorization: `Bearer ${userB}` },
+  });
+  assert.equal(orderBView.status, 404);
+});
