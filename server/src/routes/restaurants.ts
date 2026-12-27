@@ -12,6 +12,7 @@ restaurantsRouter.get("/", requireAuth, async (req: AuthenticatedRequest, res) =
     cuisine: typeof q.cuisine === "string" ? q.cuisine : undefined,
     veg_type: typeof q.veg_type === "string" ? q.veg_type : undefined,
     max_price: q.max_price ? Number(q.max_price) : undefined,
+    min_spice: q.min_spice ? Number(q.min_spice) : undefined,
     min_rating: q.min_rating ? Number(q.min_rating) : undefined,
     max_eta: q.max_eta ? Number(q.max_eta) : undefined,
     only_open: q.only_open !== undefined ? q.only_open !== "false" : true,

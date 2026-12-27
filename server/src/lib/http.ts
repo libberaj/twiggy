@@ -41,5 +41,5 @@ export function errorHandler(
     return;
   }
   const message = err instanceof Error ? err.message : "Internal server error";
-  res.status(400).json({ error: message });
+  res.status(500).json({ error: message });
 }

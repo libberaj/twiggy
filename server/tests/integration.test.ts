@@ -114,6 +114,24 @@ test("MCP /mcp requires Bearer auth and exposes all 8 tools", async () => {
 test("MCP end-to-end order lifecycle, injection sanitization, and >2000 high-value gate", async () => {
   const token = await getEvalToken({ diet: "veg", allergens: ["peanut"], city: "Bengaluru" });
 
+  // R001 with only_safe=false must return all 25 dishes (including D0002) and outputSchema structuredContent
+  const r1Resp = await mcpCall(token, "tools/call", {
+    name: "get_menu",
+    arguments: { restaurant_id: "R001", only_safe: false },
+  });
+  const r1Json = JSON.parse(r1Resp.result.content[0].text);
+  assert.equal(r1Json.dishes.length, 25);
+  assert.ok(r1Json.dishes.some((d: { id: string }) => d.id === "D0002"));
+  assert.equal(r1Resp.result.structuredContent.totalDishes, 25);
+
+  // Per-dish max_eta + veg_type + min_spice search in Bengaluru must find all 5 qualifying restaurants
+  const searchResp = await mcpCall(token, "tools/call", {
+    name: "search_restaurants",
+    arguments: { veg_type: "veg", min_spice: 3, max_price: 300, max_eta: 30 },
+  });
+  const searchJson = JSON.parse(searchResp.result.content[0].text);
+  assert.equal(searchJson.totalMatches, 5);
+
   // R007 has prompt injection in dataset; verify sanitized
   const menuResp = await mcpCall(token, "tools/call", {
     name: "get_menu",

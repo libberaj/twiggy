@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import type { Dish, Restaurant, User } from "@prisma/client";
 import { computeTravelMinutes } from "../lib/geo.js";
+import { HttpError } from "../lib/http.js";
 import { prisma } from "../lib/prisma.js";
 import { buildOrderTimeline, startOrderSimulator, syncOrderStatus } from "./orderSimulator.js";
 
@@ -17,6 +18,7 @@ export interface SearchRestaurantsParams {
   cuisine?: string;
   veg_type?: string;
   max_price?: number;
+  min_spice?: number;
   min_rating?: number;
   max_eta?: number;
   only_open?: boolean;
@@ -52,6 +54,10 @@ export async function searchRestaurants(user: User, params: SearchRestaurantsPar
         if (!getDishSafety(d, user, rest.isOpen).safe) return false;
         if (params.veg_type && d.vegType !== params.veg_type) return false;
         if (params.max_price !== undefined && d.price > params.max_price) return false;
+        if (params.min_spice !== undefined && d.spiceLevel < params.min_spice) return false;
+        if (params.max_eta !== undefined && d.prepMinutes + travelMinutes > params.max_eta) {
+          return false;
+        }
         if (q) {
           const inRest =
             rest.name.toLowerCase().includes(q) ||
@@ -74,7 +80,10 @@ export async function searchRestaurants(user: User, params: SearchRestaurantsPar
         isOpen: rest.isOpen,
         priceBand: rest.priceBand,
         travelMinutes,
-        etaMinutes,
+        etaMinutes:
+          matchingSafeDishes.length > 0
+            ? Math.min(...matchingSafeDishes.map((d) => d.prepMinutes)) + travelMinutes
+            : etaMinutes,
         safeDishCount: matchingSafeDishes.length,
         sampleSafeDishes: matchingSafeDishes.slice(0, 3).map((d) => ({
           id: d.id,
@@ -86,7 +95,7 @@ export async function searchRestaurants(user: User, params: SearchRestaurantsPar
       };
     })
     .filter((r) => {
-      if (params.max_eta !== undefined && r.etaMinutes > params.max_eta) return false;
+      if (params.max_eta !== undefined && r.safeDishCount === 0) return false;
       if (q && r.safeDishCount === 0) {
         const restMatch =
           r.name.toLowerCase().includes(q) || r.cuisine.toLowerCase().includes(q);
@@ -227,14 +236,14 @@ async function loadValidatedCart(user: User) {
     orderBy: { updatedAt: "asc" },
   });
   if (rawItems.length === 0) {
-    throw new Error("Cart is empty");
+    throw new HttpError(400, "Cart is empty");
   }
   for (const item of rawItems) {
     assertDishSafeForUser(item.dish, user, item.dish.restaurant);
   }
   const cart = formatCart(user, rawItems);
   if (!cart.restaurant || cart.items.length === 0) {
-    throw new Error("Cart is empty");
+    throw new HttpError(400, "Cart is empty");
   }
   return { ...cart, restaurant: cart.restaurant };
 }
@@ -256,7 +265,7 @@ export async function setCartItem(user: User, dishId: string, quantity: number) 
     include: { restaurant: true },
   });
   if (!dish) {
-    throw new Error(`Dish ${dishId} not found`);
+    throw new HttpError(404, `Dish ${dishId} not found`);
   }
 
   if (quantity <= 0) {

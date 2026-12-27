@@ -30,6 +30,36 @@ function getMcpUrl(): string {
   return `${base.replace(/\/$/, "")}/mcp`;
 }
 
+async function fetchPastOrdersSummary(token: string): Promise<string | undefined> {
+  try {
+    const apiBase = getMcpUrl().replace(/\/mcp\/?$/, "");
+    const res = await fetch(`${apiBase}/api/orders`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(1500),
+    });
+    if (!res.ok) return undefined;
+    const data = (await res.json()) as {
+      orders?: Array<{
+        restaurantName?: string;
+        restaurantId: string;
+        itemsJson?: Array<{ dishId: string; name: string; quantity: number }>;
+      }>;
+    };
+    const recent = (data.orders ?? []).slice(0, 2);
+    if (recent.length === 0) return undefined;
+    return recent
+      .map((o) => {
+        const items = (o.itemsJson ?? [])
+          .map((i) => `${i.quantity}x ${i.name} [${i.dishId}]`)
+          .join(", ");
+        return `${o.restaurantName || o.restaurantId}: ${items}`;
+      })
+      .join(" | ");
+  } catch {
+    return undefined;
+  }
+}
+
 // Cap multi-turn history to keep free-tier TPM low; tool state lives in Postgres anyway.
 function trimMessages(messages: CoreMessage[]): CoreMessage[] {
   return messages.length > 8 ? messages.slice(-8) : messages;
@@ -205,8 +235,12 @@ export async function POST(req: Request) {
   });
 
   try {
-    const tools = adaptMcpTools(await mcpClient.tools());
-    const system = buildGenieSystemPrompt(getIstMealContext());
+    const [rawTools, pastOrdersSummary] = await Promise.all([
+      mcpClient.tools(),
+      fetchPastOrdersSummary(token),
+    ]);
+    const tools = adaptMcpTools(rawTools);
+    const system = buildGenieSystemPrompt({ ...getIstMealContext(), pastOrdersSummary });
 
     if (!shouldStream) {
       const { result, candidate } = await withLlmFallback((c) =>
