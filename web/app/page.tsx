@@ -91,7 +91,7 @@ export default function HomePage() {
     [token],
   );
 
-  const { messages, input, setInput, handleInputChange, handleSubmit, isLoading, error, append } =
+  const { messages, input, handleInputChange, handleSubmit, isLoading, error, append } =
     useChat({
       api: "/api/chat",
       headers: chatHeaders,
@@ -146,7 +146,6 @@ export default function HomePage() {
         }}
         onRefreshSidebar={refreshSidebar}
         onInputChange={handleInputChange}
-        onSetInput={setInput}
         onSubmit={handleSubmit}
         onQuickPrompt={(q) => append({ role: "user", content: q })}
       />

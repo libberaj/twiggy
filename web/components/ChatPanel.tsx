@@ -1,9 +1,8 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useRef, useState } from "react";
 import type { Message } from "ai";
-import { Mic, MicOff, Send, Sparkles, Volume2, VolumeX } from "lucide-react";
+import { Loader2, Mic, MicOff, Send, Sparkles, Volume2, VolumeX } from "lucide-react";
 import { OrderTracker } from "@/components/OrderTracker";
 import { ToolTraceCard, type ToolInvocationLike } from "@/components/ToolTraceCard";
 import { Badge } from "@/components/ui/badge";
@@ -12,6 +11,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import type { OrderView, UserProfile } from "@/lib/api";
 import { getIstMealContext } from "@/lib/mealTime";
+import { useVoiceRecorder } from "@/lib/useVoiceRecorder";
 
 const QUICK_PROMPTS = [
   "Order something spicy under ₹300 arriving in 30 mins",
@@ -58,7 +58,6 @@ export function ChatPanel({
   onSignOut,
   onRefreshSidebar,
   onInputChange,
-  onSetInput,
   onSubmit,
   onQuickPrompt,
 }: {
@@ -74,43 +73,16 @@ export function ChatPanel({
   onSignOut: () => void;
   onRefreshSidebar: () => void;
   onInputChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
-  onSetInput: (val: string) => void;
   onSubmit: (e: React.FormEvent<HTMLFormElement>) => void;
   onQuickPrompt: (prompt: string) => void;
 }) {
-  const [listening, setListening] = useState(false);
-  const recognitionRef = useRef<{ stop: () => void } | null>(null);
   const { mealSlot } = getIstMealContext();
-
-  function toggleVoiceInput() {
-    if (listening && recognitionRef.current) {
-      recognitionRef.current.stop();
-      setListening(false);
-      return;
-    }
-    const win = window as unknown as {
-      SpeechRecognition?: new () => any;
-      webkitSpeechRecognition?: new () => any;
-    };
-    const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
-    if (!SpeechRec) {
-      alert("Web Speech API is not supported in this browser.");
-      return;
-    }
-    const rec = new SpeechRec();
-    recognitionRef.current = rec;
-    rec.lang = "en-US";
-    rec.interimResults = false;
-    setListening(true);
-    rec.onresult = (ev: any) => {
-      const transcript = ev.results?.[0]?.[0]?.transcript;
-      if (transcript) onSetInput(transcript);
-      setListening(false);
-    };
-    rec.onerror = () => setListening(false);
-    rec.onend = () => setListening(false);
-    rec.start();
-  }
+  const { voiceState, voiceError, level, toggle: toggleVoiceInput } = useVoiceRecorder({
+    onTranscript: (text) => onQuickPrompt(text),
+    silenceMs: 1500,
+  });
+  const isListening = voiceState === "waiting_for_speech" || voiceState === "speaking";
+  const isTranscribing = voiceState === "transcribing";
 
   return (
     <div className="flex h-screen flex-col">
@@ -212,6 +184,33 @@ export function ChatPanel({
         )}
       </div>
 
+      {(voiceState !== "idle" || voiceError) && (
+        <div className="border-t border-border bg-card/70 px-4 py-1.5 text-xs flex items-center justify-between gap-3">
+          {voiceError ? (
+            <span className="text-red-300">{voiceError}</span>
+          ) : (
+            <span className="flex items-center gap-2 text-muted-foreground">
+              <span
+                className={`inline-block h-2 w-2 rounded-full ${
+                  voiceState === "speaking" ? "bg-emerald-400 animate-pulse" : "bg-primary animate-pulse"
+                }`}
+              />
+              {voiceState === "waiting_for_speech" && "Listening — start speaking..."}
+              {voiceState === "speaking" && "Hearing you — auto-sends after 1.5s pause..."}
+              {voiceState === "transcribing" && "Transcribing via Whisper..."}
+            </span>
+          )}
+          {isListening && (
+            <div className="h-1.5 w-24 overflow-hidden rounded-full bg-background border border-border">
+              <div
+                className="h-full bg-primary transition-all duration-75"
+                style={{ width: `${Math.round(level * 100)}%` }}
+              />
+            </div>
+          )}
+        </div>
+      )}
+
       <form onSubmit={onSubmit} className="flex items-center gap-2 border-t border-border bg-background p-4">
         <Input
           value={input}
@@ -221,12 +220,19 @@ export function ChatPanel({
         />
         <Button
           type="button"
-          variant={listening ? "destructive" : "outline"}
+          variant={isListening ? "destructive" : "outline"}
           size="icon"
+          disabled={isTranscribing}
           onClick={toggleVoiceInput}
-          title={listening ? "Stop voice input" : "Voice order"}
+          title={isListening ? "Stop recording" : "Voice order (auto-detects silence)"}
         >
-          {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+          {isTranscribing ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : isListening ? (
+            <MicOff className="h-4 w-4" />
+          ) : (
+            <Mic className="h-4 w-4" />
+          )}
         </Button>
         <Button type="submit" disabled={isLoading || !input.trim()} size="icon">
           <Send className="h-4 w-4" />

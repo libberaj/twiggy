@@ -5,7 +5,7 @@ import type { LanguageModelV1 } from "ai";
 
 let envLoaded = false;
 
-function ensureEnvLoaded() {
+export function ensureEnvLoaded() {
   if (envLoaded) return;
   envLoaded = true;
   for (const candidate of [
