@@ -205,6 +205,7 @@ export async function POST(req: Request) {
     messages?: Array<Message | CoreMessage>;
     token?: string;
     stream?: boolean;
+    hinglish?: boolean;
   };
 
   const token =
@@ -240,7 +241,11 @@ export async function POST(req: Request) {
       fetchPastOrdersSummary(token),
     ]);
     const tools = adaptMcpTools(rawTools);
-    const system = buildGenieSystemPrompt({ ...getIstMealContext(), pastOrdersSummary });
+    const system = buildGenieSystemPrompt({
+      ...getIstMealContext(),
+      pastOrdersSummary,
+      hinglish: body.hinglish === true,
+    });
 
     if (!shouldStream) {
       const { result, candidate } = await withLlmFallback((c) =>

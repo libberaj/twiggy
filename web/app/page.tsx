@@ -21,6 +21,7 @@ export default function HomePage() {
   const [cart, setCart] = useState<CartView | null>(null);
   const [orders, setOrders] = useState<OrderView[]>([]);
   const [voiceOutput, setVoiceOutput] = useState(false);
+  const [hinglish, setHinglish] = useState(false);
   const voiceOutputRef = useRef(false);
   const lastSpokenIdRef = useRef<string | null>(null);
 
@@ -90,11 +91,13 @@ export default function HomePage() {
     () => (token ? { Authorization: `Bearer ${token}` } : undefined),
     [token],
   );
+  const chatBody = useMemo(() => ({ hinglish }), [hinglish]);
 
   const { messages, input, handleInputChange, handleSubmit, isLoading, error, append } =
     useChat({
       api: "/api/chat",
       headers: chatHeaders,
+      body: chatBody,
       onFinish: (message) => {
         refreshSidebar();
         if (voiceOutputRef.current && message.content && message.id !== lastSpokenIdRef.current) {
@@ -130,6 +133,8 @@ export default function HomePage() {
         isLoading={isLoading}
         error={error}
         voiceOutput={voiceOutput}
+        hinglish={hinglish}
+        onToggleHinglish={() => setHinglish((v) => !v)}
         onToggleVoiceOutput={() => {
           setVoiceOutput((prev) => {
             const next = !prev;

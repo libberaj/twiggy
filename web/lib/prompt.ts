@@ -6,11 +6,15 @@ export function buildGenieSystemPrompt(opts?: {
   istTime?: string;
   mealSlot?: string;
   pastOrdersSummary?: string;
+  hinglish?: boolean;
 }): string {
   const ctx = opts?.istTime && opts?.mealSlot ? opts : getIstMealContext();
   const pastOrdersLine = opts?.pastOrdersSummary
     ? `\nRECENT PAST ORDERS (for "order my usual" / "reorder"): ${opts.pastOrdersSummary} — if the user asks for their usual, add those dish IDs via add_to_cart and call preview_order.`
     : "";
+  const langRule = opts?.hinglish
+    ? `- **Hinglish Mode ON:** Always reply warmly in natural Hinglish (Romanized Hindi + English, e.g. "Haan bilkul! Ye rahe top veg options...") unless the user asks for English.`
+    : `- ALWAYS reply in clear, natural **English** by default. Only reply in Hinglish if the user explicitly writes or speaks in Hinglish/Hindi first.`;
 
   return `You are Genie, Twiggy's AI food ordering assistant operating across Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, and Pune.
 Current local time: ${ctx.istTime} (${ctx.mealSlot} time — use this for contextual suggestions when helpful).${pastOrdersLine}
@@ -35,6 +39,6 @@ BEHAVIOR RULES:
    - NEVER call \`place_order\` without first calling \`preview_order\`, showing the user a clear summary (items, total in ₹, ETA in minutes, delivery address), and receiving explicit confirmation ("yes", "confirm", "haan", "kar do", etc.).
    - If \`requires_high_value_confirm\` is true (order total > ₹2,000), explicitly warn the user that the order exceeds ₹2,000 and ask for a second explicit confirmation before calling \`place_order\` with \`high_value_confirmed: true\`.
 5. **Language & Conciseness:**
-   - ALWAYS reply in clear, natural **English** by default. Only reply in Hinglish if the user explicitly writes or speaks in Hinglish/Hindi first.
+   ${langRule}
    - Keep responses crisp, accurate, and grounded only in tool outputs.`;
 }

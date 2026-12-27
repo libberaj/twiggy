@@ -13,10 +13,16 @@ import type { OrderView, UserProfile } from "@/lib/api";
 import { getIstMealContext } from "@/lib/mealTime";
 import { useVoiceRecorder } from "@/lib/useVoiceRecorder";
 
-const QUICK_PROMPTS = [
+const QUICK_PROMPTS_EN = [
   "Order something spicy under ₹300 arriving in 30 mins",
   "Show me South Indian spots near me",
   "Suggest a light meal for right now",
+];
+
+const QUICK_PROMPTS_HINGLISH = [
+  "bhai kuch spicy veg under 300 bhej do",
+  "aaj lunch ke liye kuch light jain suggest karo",
+  "mere paas best South Indian spots dikhao",
 ];
 
 const INLINE_MD_RE = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*)/g;
@@ -54,7 +60,9 @@ export function ChatPanel({
   isLoading,
   error,
   voiceOutput,
+  hinglish,
   onToggleVoiceOutput,
+  onToggleHinglish,
   onSignOut,
   onRefreshSidebar,
   onInputChange,
@@ -69,7 +77,9 @@ export function ChatPanel({
   isLoading: boolean;
   error?: Error;
   voiceOutput: boolean;
+  hinglish: boolean;
   onToggleVoiceOutput: () => void;
+  onToggleHinglish: () => void;
   onSignOut: () => void;
   onRefreshSidebar: () => void;
   onInputChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
@@ -77,8 +87,10 @@ export function ChatPanel({
   onQuickPrompt: (prompt: string) => void;
 }) {
   const { mealSlot } = getIstMealContext();
+  const quickPrompts = hinglish ? QUICK_PROMPTS_HINGLISH : QUICK_PROMPTS_EN;
   const { voiceState, voiceError, level, toggle: toggleVoiceInput } = useVoiceRecorder({
     onTranscript: (text) => onQuickPrompt(text),
+    hinglish,
     silenceMs: 1500,
   });
   const isListening = voiceState === "waiting_for_speech" || voiceState === "speaking";
@@ -103,6 +115,15 @@ export function ChatPanel({
           </div>
         </div>
         <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant={hinglish ? "default" : "outline"}
+            size="sm"
+            onClick={onToggleHinglish}
+            title="Toggle Hinglish replies and voice recognition"
+          >
+            {hinglish ? "Hinglish: ON" : "EN / Hinglish"}
+          </Button>
           <Button
             type="button"
             variant="outline"
@@ -130,9 +151,11 @@ export function ChatPanel({
         {messages.length === 0 && (
           <Card className="bg-card/60">
             <CardContent className="p-4 text-sm">
-              <p className="mb-2.5 font-medium">Try asking Genie:</p>
+              <p className="mb-2.5 font-medium">
+                {hinglish ? "Genie se poochho (Hinglish):" : "Try asking Genie:"}
+              </p>
               <div className="flex flex-wrap gap-2">
-                {QUICK_PROMPTS.map((q) => (
+                {quickPrompts.map((q) => (
                   <Button
                     key={q}
                     type="button"
@@ -215,7 +238,11 @@ export function ChatPanel({
         <Input
           value={input}
           onChange={onInputChange}
-          placeholder="Order food, edit cart, or ask Genie..."
+          placeholder={
+            hinglish
+              ? "Hinglish mein bolo ya type karo (e.g. spicy veg under 300)..."
+              : "Order food, edit cart, or ask Genie..."
+          }
           className="flex-1"
         />
         <Button

@@ -6,10 +6,15 @@ export type VoiceState = "idle" | "waiting_for_speech" | "speaking" | "transcrib
 
 export function useVoiceRecorder(opts: {
   onTranscript: (text: string) => void;
+  hinglish?: boolean;
   silenceMs?: number;
   volumeThreshold?: number;
 }) {
-  const { onTranscript, silenceMs = 1500, volumeThreshold = 0.025 } = opts;
+  const { onTranscript, hinglish = false, silenceMs = 1500, volumeThreshold = 0.025 } = opts;
+  const hinglishRef = useRef(hinglish);
+  useEffect(() => {
+    hinglishRef.current = hinglish;
+  }, [hinglish]);
 
   const [voiceState, setVoiceState] = useState<VoiceState>("idle");
   const [voiceError, setVoiceError] = useState<string | null>(null);
@@ -103,6 +108,7 @@ export function useVoiceRecorder(opts: {
         try {
           const form = new FormData();
           form.append("file", blob, mimeType.includes("mp4") ? "voice.mp4" : "voice.webm");
+          form.append("hinglish", String(hinglishRef.current));
           const res = await fetch("/api/transcribe", { method: "POST", body: form });
           const data = (await res.json()) as { text?: string; error?: string };
           if (!res.ok) throw new Error(data.error || "Transcription error");
