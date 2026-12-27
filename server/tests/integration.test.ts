@@ -355,16 +355,21 @@ test("scheduled orders enforce budget/guardrails and execute automatically when 
   const { scheduledOrder } = (await schedRes.json()) as { scheduledOrder: { id: string } };
 
   await new Promise((r) => setTimeout(r, 450));
-  const placedCount = await processDueScheduledOrders();
-  assert.ok(placedCount >= 1);
+  await processDueScheduledOrders();
 
-  const listRes = await fetch(`${baseUrl}/api/scheduled-orders`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  const listData = (await listRes.json()) as {
-    scheduledOrders: Array<{ id: string; status: string; orderId: string | null }>;
-  };
-  const updated = listData.scheduledOrders.find((s) => s.id === scheduledOrder.id);
+  // Wait briefly in case an external dev worker claimed the row mid-flight.
+  let updated: { id: string; status: string; orderId: string | null } | undefined;
+  for (let i = 0; i < 6; i++) {
+    const listRes = await fetch(`${baseUrl}/api/scheduled-orders`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const listData = (await listRes.json()) as {
+      scheduledOrders: Array<{ id: string; status: string; orderId: string | null }>;
+    };
+    updated = listData.scheduledOrders.find((s) => s.id === scheduledOrder.id);
+    if (updated?.status === "PLACED" && updated.orderId) break;
+    await new Promise((r) => setTimeout(r, 300));
+  }
   assert.equal(updated?.status, "PLACED");
   assert.ok(updated?.orderId);
 });

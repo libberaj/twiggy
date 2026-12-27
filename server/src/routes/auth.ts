@@ -3,7 +3,7 @@ import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
-import { resolveCityInfo } from "../lib/cities.js";
+import { assertAddressMatchesCity, resolveCityInfo } from "../lib/cities.js";
 import { sanitizeUser, signUserToken } from "../lib/auth.js";
 import { dietEnum, HttpError, parseBody } from "../lib/http.js";
 import { normalizeAllergens } from "../services/guardrails.js";
@@ -13,13 +13,13 @@ export const evalRouter = Router();
 
 const signupSchema = z.object({
   email: z.string().email(),
-  password: z.string().min(6),
-  name: z.string().min(1).max(100),
-  city: z.string().optional(),
-  address: z.string().optional(),
+  password: z.string().min(6).max(128),
+  name: z.string().trim().min(1).max(100),
+  city: z.string().trim().min(1).optional(),
+  address: z.string().trim().min(5).max(200).optional(),
   diet: dietEnum.optional(),
-  allergens: z.array(z.string()).optional(),
-  budget: z.number().int().positive().optional(),
+  allergens: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
+  budget: z.number().int().min(50).max(100_000).optional(),
 });
 
 const loginSchema = z.object({
@@ -29,12 +29,12 @@ const loginSchema = z.object({
 
 const evalTokenSchema = z.object({
   diet: dietEnum.optional().default("veg"),
-  allergens: z.array(z.string()).optional().default([]),
-  city: z.string().optional().default("Bengaluru"),
-  budget: z.number().int().positive().optional().default(500),
-  address: z.string().optional(),
-  lat: z.number().optional(),
-  lng: z.number().optional(),
+  allergens: z.array(z.string().trim().min(1).max(40)).max(20).optional().default([]),
+  city: z.string().trim().min(1).optional().default("Bengaluru"),
+  budget: z.number().int().min(50).max(100_000).optional().default(500),
+  address: z.string().trim().min(5).max(200).optional(),
+  lat: z.number().min(-90).max(90).optional(),
+  lng: z.number().min(-180).max(180).optional(),
 });
 
 authRouter.post("/signup", async (req, res) => {
@@ -49,6 +49,7 @@ authRouter.post("/signup", async (req, res) => {
   }
 
   const cityInfo = resolveCityInfo(city);
+  if (address !== undefined) assertAddressMatchesCity(address, cityInfo.name);
   const passwordHash = await bcrypt.hash(password, 10);
 
   const user = await prisma.user.create({
@@ -88,6 +89,7 @@ evalRouter.post("/token", async (req, res) => {
     "Invalid eval token payload",
   );
   const cityInfo = resolveCityInfo(city);
+  if (address !== undefined) assertAddressMatchesCity(address, cityInfo.name);
   const uuid = crypto.randomUUID();
   const passwordHash = await bcrypt.hash(uuid, 6);
 

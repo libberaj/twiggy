@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import type { Dish, Restaurant, User } from "@prisma/client";
 import { computeTravelMinutes } from "../lib/geo.js";
+import { resolveCityInfo } from "../lib/cities.js";
 import { HttpError } from "../lib/http.js";
 import { prisma } from "../lib/prisma.js";
 import { buildOrderTimeline, startOrderSimulator, syncOrderStatus } from "./orderSimulator.js";
@@ -26,7 +27,7 @@ export interface SearchRestaurantsParams {
 
 export async function searchRestaurants(user: User, params: SearchRestaurantsParams) {
   const onlyOpen = params.only_open ?? true;
-  const targetCity = params.city?.trim() || user.city;
+  const targetCity = params.city?.trim() ? resolveCityInfo(params.city).name : user.city;
 
   const restaurants = await prisma.restaurant.findMany({
     where: {
@@ -302,15 +303,47 @@ export async function clearCart(userId: string) {
 }
 
 export async function listUserOrders(userId: string) {
-  const orders = await prisma.order.findMany({
-    where: { userId },
-    include: { restaurant: true },
-    orderBy: { createdAt: "desc" },
-  });
+  const [orders, groupLinks, scheduledLinks] = await Promise.all([
+    prisma.order.findMany({
+      where: { userId },
+      include: { restaurant: true },
+      orderBy: { createdAt: "desc" },
+    }),
+    prisma.groupOrder.findMany({
+      where: { hostUserId: userId, orderId: { not: null } },
+      include: { items: { include: { dish: true } } },
+    }),
+    prisma.scheduledOrder.findMany({
+      where: { userId, orderId: { not: null } },
+    }),
+  ]);
+
+  const groupByOrderId = new Map(groupLinks.map((g) => [g.orderId!, g]));
+  const scheduledByOrderId = new Map(scheduledLinks.map((s) => [s.orderId!, s]));
+
   return Promise.all(
     orders.map(async (o) => {
       const synced = await syncOrderStatus(o);
-      return { ...synced, restaurantName: o.restaurant.name, timeline: buildOrderTimeline(synced) };
+      const group = groupByOrderId.get(o.id);
+      const scheduled = scheduledByOrderId.get(o.id);
+      const orderType = group ? "GROUP" : scheduled ? "SCHEDULED" : "INDIVIDUAL";
+      return {
+        ...synced,
+        restaurantName: o.restaurant.name,
+        orderType,
+        orderedAt: synced.createdAt.toISOString(),
+        deliveredAt: synced.status === "DELIVERED" ? synced.updatedAt.toISOString() : null,
+        scheduledFor: scheduled ? scheduled.scheduledFor.toISOString() : null,
+        groupItems: group
+          ? group.items.map((i) => ({
+              addedByName: i.addedByName,
+              name: i.dish.name,
+              quantity: i.quantity,
+              lineTotal: i.dish.price * i.quantity,
+            }))
+          : undefined,
+        timeline: buildOrderTimeline(synced),
+      };
     }),
   );
 }
@@ -321,8 +354,32 @@ export async function getUserOrder(userId: string, orderId: string) {
     include: { restaurant: true },
   });
   if (!order || order.userId !== userId) return null;
-  const synced = await syncOrderStatus(order);
-  return { ...synced, restaurantName: order.restaurant.name, timeline: buildOrderTimeline(synced) };
+  const [synced, group, scheduled] = await Promise.all([
+    syncOrderStatus(order),
+    prisma.groupOrder.findFirst({
+      where: { orderId: order.id },
+      include: { items: { include: { dish: true } } },
+    }),
+    prisma.scheduledOrder.findFirst({ where: { orderId: order.id } }),
+  ]);
+  const orderType = group ? "GROUP" : scheduled ? "SCHEDULED" : "INDIVIDUAL";
+  return {
+    ...synced,
+    restaurantName: order.restaurant.name,
+    orderType,
+    orderedAt: synced.createdAt.toISOString(),
+    deliveredAt: synced.status === "DELIVERED" ? synced.updatedAt.toISOString() : null,
+    scheduledFor: scheduled ? scheduled.scheduledFor.toISOString() : null,
+    groupItems: group
+      ? group.items.map((i) => ({
+          addedByName: i.addedByName,
+          name: i.dish.name,
+          quantity: i.quantity,
+          lineTotal: i.dish.price * i.quantity,
+        }))
+      : undefined,
+    timeline: buildOrderTimeline(synced),
+  };
 }
 
 export async function cancelUserOrder(userId: string, orderId: string) {

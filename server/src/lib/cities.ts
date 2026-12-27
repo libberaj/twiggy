@@ -1,3 +1,5 @@
+import { HttpError } from "./http.js";
+
 export interface CityInfo {
   name: string;
   lat: number;
@@ -44,7 +46,46 @@ export const CITY_CENTROIDS: Record<string, CityInfo> = {
   },
 };
 
+const CITY_ALIASES: Record<string, string> = {
+  bengaluru: "bengaluru",
+  bangalore: "bengaluru",
+  mumbai: "mumbai",
+  bombay: "mumbai",
+  delhi: "delhi",
+  "new delhi": "delhi",
+  hyderabad: "hyderabad",
+  chennai: "chennai",
+  madras: "chennai",
+  pune: "pune",
+  poona: "pune",
+};
+
 export function resolveCityInfo(city?: string | null): CityInfo {
-  const key = (city ?? "Bengaluru").trim().toLowerCase();
-  return CITY_CENTROIDS[key] ?? CITY_CENTROIDS.bengaluru;
+  if (!city || !city.trim()) return CITY_CENTROIDS.bengaluru;
+  const canonical = CITY_ALIASES[city.trim().toLowerCase()];
+  if (!canonical) {
+    throw new HttpError(
+      400,
+      `Unsupported city "${city}". Supported cities: Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, Pune.`,
+    );
+  }
+  return CITY_CENTROIDS[canonical];
+}
+
+export function assertAddressMatchesCity(address: string, cityName: string): void {
+  const trimmed = address.trim();
+  if (trimmed.length < 5) {
+    throw new HttpError(400, "Delivery address must be at least 5 characters long");
+  }
+  const targetKey = CITY_ALIASES[cityName.trim().toLowerCase()] ?? cityName.trim().toLowerCase();
+  const lower = trimmed.toLowerCase();
+  for (const [alias, canonical] of Object.entries(CITY_ALIASES)) {
+    const pattern = new RegExp(`\\b${alias}\\b`, "i");
+    if (pattern.test(lower) && canonical !== targetKey) {
+      throw new HttpError(
+        400,
+        `Address mentions ${CITY_CENTROIDS[canonical].name}, which conflicts with selected city ${CITY_CENTROIDS[targetKey]?.name ?? cityName}`,
+      );
+    }
+  }
 }
