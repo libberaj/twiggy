@@ -258,3 +258,55 @@ test("signup, login, profile auth, and strict per-user isolation", async () => {
   });
   assert.equal(orderBView.status, 404);
 });
+
+test("group order shared link flow enforces guardrails and host checkout", async () => {
+  const hostToken = await getEvalToken({ diet: "veg", allergens: ["peanut"], city: "Bengaluru" });
+  const otherToken = await getEvalToken({ diet: "veg", allergens: [], city: "Bengaluru" });
+
+  // Host creates shared group order link
+  const createRes = await fetch(`${baseUrl}/api/group-orders`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${hostToken}` },
+  });
+  assert.equal(createRes.status, 201);
+  const { groupOrder } = (await createRes.json()) as { groupOrder: { shareCode: string } };
+  assert.ok(groupOrder.shareCode);
+
+  // Friend (no auth token) adds D0001 (R001) under their name
+  const addRes = await fetch(`${baseUrl}/api/group-orders/${groupOrder.shareCode}/items`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ addedByName: "Rohan", dish_id: "D0001", quantity: 2 }),
+  });
+  assert.equal(addRes.status, 200);
+  const groupView = (await addRes.json()) as { subtotal: number; items: Array<{ addedByName: string }> };
+  assert.equal(groupView.subtotal, 686);
+  assert.equal(groupView.items[0].addedByName, "Rohan");
+
+  // Friend cannot add from a second restaurant while locked to R001
+  const diffRest = await fetch(`${baseUrl}/api/group-orders/${groupOrder.shareCode}/items`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ addedByName: "Priya", dish_id: "D0026", quantity: 1 }),
+  });
+  assert.equal(diffRest.status, 400);
+
+  // Non-host cannot checkout group order
+  const forbiddenCheckout = await fetch(`${baseUrl}/api/group-orders/${groupOrder.shareCode}/checkout`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${otherToken}`, "Content-Type": "application/json" },
+    body: "{}",
+  });
+  assert.equal(forbiddenCheckout.status, 403);
+
+  // Host checks out group order -> PLACED
+  const okCheckout = await fetch(`${baseUrl}/api/group-orders/${groupOrder.shareCode}/checkout`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${hostToken}`, "Content-Type": "application/json" },
+    body: "{}",
+  });
+  assert.equal(okCheckout.status, 201);
+  const { order } = (await okCheckout.json()) as { order: { status: string; totalAmount: number } };
+  assert.equal(order.status, "PLACED");
+  assert.equal(order.totalAmount, 686);
+});

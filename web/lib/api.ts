@@ -139,3 +139,77 @@ export async function cancelOrderApi(token: string, orderId: string) {
 export function getOrderStreamUrl(orderId: string, token: string): string {
   return `${API_BASE}/api/orders/${orderId}/stream?token=${encodeURIComponent(token)}`;
 }
+
+export interface GroupOrderItemView {
+  id: string;
+  addedByName: string;
+  dishId: string;
+  name: string;
+  price: number;
+  quantity: number;
+  lineTotal: number;
+}
+
+export interface GroupOrderView {
+  groupOrder: {
+    id: string;
+    shareCode: string;
+    status: "OPEN" | "ORDERED";
+    orderId: string | null;
+    restaurantId: string | null;
+    host: { name: string; city: string; diet: DietType; allergens: string[] };
+  };
+  restaurant: { id: string; name: string; city: string } | null;
+  items: GroupOrderItemView[];
+  subtotal: number;
+  etaMinutes: number;
+  exceedsHighValue: boolean;
+  restaurants: Array<{ id: string; name: string; cuisine: string; rating: number; etaMinutes: number }>;
+  menu: {
+    restaurant: { id: string; name: string; cuisine: string };
+    dishes: Array<{
+      id: string;
+      name: string;
+      vegType: string;
+      spiceLevel: number;
+      price: number;
+      etaMinutes: number;
+      safeForUser: boolean;
+      blockedReason: string | null;
+    }>;
+  } | null;
+}
+
+export async function createGroupOrder(token: string) {
+  return apiFetch<{ groupOrder: { id: string; shareCode: string }; sharePath: string }>(
+    "/api/group-orders",
+    token,
+    { method: "POST" },
+  );
+}
+
+export async function fetchGroupOrder(shareCode: string, restaurantId?: string) {
+  const qs = restaurantId ? `?restaurant_id=${encodeURIComponent(restaurantId)}` : "";
+  return apiFetch<GroupOrderView>(`/api/group-orders/${shareCode}${qs}`);
+}
+
+export async function setGroupOrderItem(
+  shareCode: string,
+  payload: { addedByName: string; dish_id: string; quantity: number },
+) {
+  return apiFetch<GroupOrderView>(`/api/group-orders/${shareCode}/items`, null, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function checkoutGroupOrder(
+  token: string,
+  shareCode: string,
+  highValueConfirmed?: boolean,
+) {
+  return apiFetch<{ order: OrderView }>(`/api/group-orders/${shareCode}/checkout`, token, {
+    method: "POST",
+    body: JSON.stringify({ high_value_confirmed: highValueConfirmed }),
+  });
+}

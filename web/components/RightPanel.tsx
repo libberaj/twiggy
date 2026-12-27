@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { RotateCcw, ShoppingBag, Trash2, User } from "lucide-react";
+import { Copy, ExternalLink, RotateCcw, ShoppingBag, Trash2, User, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,11 +10,15 @@ import { Select } from "@/components/ui/select";
 import {
   CITIES,
   DIETS,
+  checkoutGroupOrder,
   clearUserCart,
+  createGroupOrder,
+  fetchGroupOrder,
   patchProfile,
   updateCartItem,
   type CartView,
   type DietType,
+  type GroupOrderView,
   type OrderView,
   type UserProfile,
 } from "@/lib/api";
@@ -41,6 +45,36 @@ export function RightPanel({
   const [allergensText, setAllergensText] = useState((profile?.allergens ?? []).join(", "));
   const [budget, setBudget] = useState(String(profile?.budget ?? 500));
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const [groupOrder, setGroupOrder] = useState<GroupOrderView | null>(null);
+  const [groupError, setGroupError] = useState<string | null>(null);
+
+  async function handleCreateGroup() {
+    setGroupError(null);
+    const created = await createGroupOrder(token);
+    setGroupOrder(await fetchGroupOrder(created.groupOrder.shareCode));
+  }
+
+  async function handleRefreshGroup() {
+    if (!groupOrder) return;
+    setGroupOrder(await fetchGroupOrder(groupOrder.groupOrder.shareCode));
+  }
+
+  async function handleCheckoutGroup(highValue = false) {
+    if (!groupOrder) return;
+    setGroupError(null);
+    try {
+      await checkoutGroupOrder(token, groupOrder.groupOrder.shareCode, highValue);
+      setGroupOrder(null);
+      onRefresh();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Checkout failed";
+      if (msg.includes("exceeds ₹2,000") && !highValue && window.confirm(`${msg} Place anyway?`)) {
+        await handleCheckoutGroup(true);
+      } else {
+        setGroupError(msg);
+      }
+    }
+  }
 
   useEffect(() => {
     if (!profile) return;
@@ -154,6 +188,65 @@ export function RightPanel({
                 </Badge>
               )}
             </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
+          <CardTitle className="flex items-center gap-2">
+            <Users className="h-4 w-4 text-primary" /> Group Order Link
+          </CardTitle>
+          {groupOrder && (
+            <Button type="button" variant="ghost" size="sm" onClick={handleRefreshGroup}>
+              <RotateCcw className="h-3 w-3" /> Sync
+            </Button>
+          )}
+        </CardHeader>
+        <CardContent className="space-y-2 text-xs">
+          {!groupOrder ? (
+            <Button type="button" variant="outline" size="sm" className="w-full" onClick={handleCreateGroup}>
+              Create Shared Group Link
+            </Button>
+          ) : (
+            <>
+              <div className="flex items-center gap-1.5">
+                <Input
+                  readOnly
+                  value={`${typeof window !== "undefined" ? window.location.origin : ""}/group/${groupOrder.groupOrder.shareCode}`}
+                  className="h-7 text-[11px]"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon-xs"
+                  title="Copy share link"
+                  onClick={() =>
+                    navigator.clipboard?.writeText(
+                      `${window.location.origin}/group/${groupOrder.groupOrder.shareCode}`,
+                    )
+                  }
+                >
+                  <Copy className="h-3 w-3" />
+                </Button>
+                <Button type="button" variant="outline" size="icon-xs" asChild title="Open group page">
+                  <a href={`/group/${groupOrder.groupOrder.shareCode}`} target="_blank" rel="noreferrer">
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                </Button>
+              </div>
+              <div className="text-muted-foreground">
+                {groupOrder.items.length === 0
+                  ? "Share link with friends to add items."
+                  : `${groupOrder.items.length} item(s) · ₹${groupOrder.subtotal}`}
+              </div>
+              {groupOrder.items.length > 0 && (
+                <Button type="button" size="sm" className="w-full" onClick={() => handleCheckoutGroup()}>
+                  Place Group Order (₹{groupOrder.subtotal})
+                </Button>
+              )}
+              {groupError && <p className="text-red-400">{groupError}</p>}
+            </>
           )}
         </CardContent>
       </Card>

@@ -40,6 +40,7 @@ model User {
   cartItems     CartItem[]
   confirmations OrderConfirmation[]
   orders        Order[]
+  groupOrders   GroupOrder[]
 }
 
 model Restaurant {
@@ -55,8 +56,9 @@ model Restaurant {
   isOpen      Boolean
   priceBand   Int
 
-  dishes Dish[]
-  orders Order[]
+  dishes      Dish[]
+  orders      Order[]
+  groupOrders GroupOrder[]
 }
 
 model Dish {
@@ -71,8 +73,9 @@ model Dish {
   prepMinutes  Int
   rating       Float
 
-  restaurant Restaurant @relation(fields: [restaurantId], references: [id])
-  cartItems  CartItem[]
+  restaurant      Restaurant       @relation(fields: [restaurantId], references: [id])
+  cartItems       CartItem[]
+  groupOrderItems GroupOrderItem[]
 }
 
 model CartItem {
@@ -117,4 +120,32 @@ model Order {
 
   user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   restaurant Restaurant @relation(fields: [restaurantId], references: [id])
+}
+
+model GroupOrder {
+  id           String   @id @default(cuid())
+  hostUserId   String
+  shareCode    String   @unique
+  restaurantId String?
+  status       String   @default("OPEN") // OPEN | ORDERED
+  orderId      String?
+  createdAt    DateTime @default(now())
+
+  host       User             @relation(fields: [hostUserId], references: [id], onDelete: Cascade)
+  restaurant Restaurant?      @relation(fields: [restaurantId], references: [id])
+  items      GroupOrderItem[]
+}
+
+model GroupOrderItem {
+  id           String   @id @default(cuid())
+  groupOrderId String
+  addedByName  String
+  dishId       String
+  quantity     Int
+  createdAt    DateTime @default(now())
+
+  groupOrder GroupOrder @relation(fields: [groupOrderId], references: [id], onDelete: Cascade)
+  dish       Dish       @relation(fields: [dishId], references: [id])
+
+  @@unique([groupOrderId, addedByName, dishId])
 }

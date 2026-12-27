@@ -5,6 +5,7 @@ import { errorHandler } from "./lib/http.js";
 import { handleMcpRequest } from "./mcp/server.js";
 import { authRouter, evalRouter } from "./routes/auth.js";
 import { cartRouter } from "./routes/cart.js";
+import { groupOrdersRouter } from "./routes/groupOrders.js";
 import { ordersRouter } from "./routes/orders.js";
 import { profileRouter } from "./routes/profile.js";
 import { restaurantsRouter } from "./routes/restaurants.js";
@@ -30,6 +31,7 @@ export function createApp() {
   app.use("/api/restaurants", restaurantsRouter);
   app.use("/api/cart", cartRouter);
   app.use("/api/orders", ordersRouter);
+  app.use("/api/group-orders", groupOrdersRouter);
   app.all("/mcp", requireAuth, (req, res, next) => {
     handleMcpRequest(req, res).catch(next);
   });
