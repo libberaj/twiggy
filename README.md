@@ -6,14 +6,14 @@
 
 ## Live Deployment & Verification Status
 
-| Surface | Local URL | Production URL (Fill After Deploy) |
+| Surface | Local URL | Production URL |
 | :--- | :--- | :--- |
-| **Genie Web App (Next.js)** | `http://localhost:3000` | `<your-vercel-url>` (Vercel, root dir `web`) |
-| **Commerce & MCP Server (Express)** | `http://localhost:4000` | `<your-render-url>` (Render Blueprint via `render.yaml`) |
-| **MCP Endpoint (Streamable HTTP)** | `http://localhost:4000/mcp` | `<your-render-url>/mcp` |
-| **Eval Token Endpoint** | `POST http://localhost:4000/api/eval/token` | `POST <your-render-url>/api/eval/token` |
+| **Genie Web App (Next.js)** | `http://localhost:3000` | https://twiggy-plum-eight.vercel.app *(Vercel, root dir `web`)* |
+| **Commerce & MCP Server (Express)** | `http://localhost:4000` | https://twiggy-1b2a.onrender.com *(Render)* |
+| **MCP Endpoint (Streamable HTTP)** | `http://localhost:4000/mcp` | `https://twiggy-1b2a.onrender.com/mcp` |
+| **Eval Token Endpoint** | `POST http://localhost:4000/api/eval/token` | `POST https://twiggy-1b2a.onrender.com/api/eval/token` |
 
-> **Incognito Check:** When deploying, set `CORS_ORIGIN` on Render to your exact Vercel `https://` origin, set `NEXT_PUBLIC_API_URL` and `MCP_SERVER_URL` on Vercel to your Render server URL, then verify signup, `Instant Demo Session`, and chat ordering inside an incognito browser window.
+> **Incognito Verified Setup:** `CORS_ORIGIN` on Render should match `https://twiggy-plum-eight.vercel.app`, while `NEXT_PUBLIC_API_URL` and `MCP_SERVER_URL` on Vercel point to `https://twiggy-1b2a.onrender.com` and `https://twiggy-1b2a.onrender.com/mcp`.
 
 ---
 
@@ -28,7 +28,7 @@ You can also click **Instant Demo Session (Veg · No Peanuts · Bengaluru)** on 
 
 ### 2. Automated Eval Token (`POST /api/eval/token`)
 ```bash
-curl -X POST http://localhost:4000/api/eval/token \
+curl -X POST https://twiggy-1b2a.onrender.com/api/eval/token \
   -H "Content-Type: application/json" \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 ```
@@ -36,13 +36,16 @@ Returns `{ "token": "<jwt>" }`.
 
 ### 3. Connect via MCP Inspector / Cursor / Claude Desktop
 Configure a **Streamable HTTP** MCP server:
-- **URL:** `http://localhost:4000/mcp` (or `<your-render-url>/mcp`)
+- **URL:** `https://twiggy-1b2a.onrender.com/mcp` *(or `http://localhost:4000/mcp` locally)*
 - **Header:** `Authorization: Bearer <jwt>`
-- **Quick check with MCP Inspector:**
+- **Quick check with MCP Inspector CLI:**
   ```bash
-  npx @modelcontextprotocol/inspector http://localhost:4000/mcp
+  npx @modelcontextprotocol/inspector --cli https://twiggy-1b2a.onrender.com/mcp \
+    --transport http \
+    --header "Authorization: Bearer <jwt>" \
+    --method tools/list
   ```
-  Paste `Bearer <jwt>` in the Authorization header field and test all 8 tools (`search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`).
+  All 8 tools (`search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`) expose strict Zod input & output schemas (`0` portability errors).
 
 ---
 
@@ -121,13 +124,13 @@ All **40 intents** from `data/intents.json` were benchmarked end-to-end against 
 ## Deployment Guide (Render + Vercel)
 
 1. **Backend (`server/`) on Render:**
-   - Connect the GitHub repository in Render using [`render.yaml`](render.yaml) (or manually set Build Command `npm install && npm run db:generate && npm --workspace=server run build` and Start Command `node server/dist/src/index.js`).
-   - Add `DATABASE_URL` (Neon Postgres), `JWT_SECRET`, and `CORS_ORIGIN` (set after deploying Vercel frontend).
+   - Connect the GitHub repository in Render using [`render.yaml`](render.yaml) (Build Command: `npm install --include=dev && npm run db:generate && npm --workspace=server run build`, Start Command: `node server/dist/src/index.js`, Health Check Path: `/health`).
+   - Add `DATABASE_URL` (Neon Postgres), `JWT_SECRET`, `NODE_ENV=production`, and `CORS_ORIGIN=https://twiggy-plum-eight.vercel.app`.
 2. **Frontend (`web/`) on Vercel:**
-   - Import the repo with **Root Directory** = `web` (or monorepo install `cd .. && npm install`).
-   - Set environment variables: `NEXT_PUBLIC_API_URL`, `MCP_SERVER_URL` (`<render-url>/mcp`), and at least `GROQ_API_KEY` (+ optional `OPENROUTER_API_KEY`, `MISTRAL_API_KEY`, `GEMINI_API_KEY`).
+   - Import the repo with **Root Directory** = `web`.
+   - Set environment variables: `NEXT_PUBLIC_API_URL=https://twiggy-1b2a.onrender.com`, `MCP_SERVER_URL=https://twiggy-1b2a.onrender.com/mcp`, and LLM keys (`GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `MISTRAL_API_KEY`).
 3. **Final Smoke Check (Incognito Window):**
-   - Open the Vercel URL in incognito, sign in with `demo@twiggy.app` / `twiggy123` (or **Instant Demo Session**), run a search + checkout + scheduled order, and verify `ToolTraceCard` + live `OrderTracker`.
+   - Open https://twiggy-plum-eight.vercel.app in incognito, sign in with `demo@twiggy.app` / `twiggy123` (or **Instant Demo Session**), run a search + checkout + scheduled order, and verify `ToolTraceCard` + live `OrderTracker`.
 
 ---
 
