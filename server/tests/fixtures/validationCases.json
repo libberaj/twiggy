@@ -1,0 +1,126 @@
+{
+  "cityResolution": [
+    { "input": "Bengaluru", "expectedValid": true, "expectedName": "Bengaluru" },
+    { "input": "bangalore", "expectedValid": true, "expectedName": "Bengaluru" },
+    { "input": "Bombay", "expectedValid": true, "expectedName": "Mumbai" },
+    { "input": "Pune", "expectedValid": true, "expectedName": "Pune" },
+    { "input": "Atlantis", "expectedValid": false },
+    { "input": "Kolkata", "expectedValid": false }
+  ],
+  "cityAddressCrossChecks": [
+    { "city": "Pune", "address": "24 FC Road, Pune", "expectedValid": true },
+    { "city": "Bengaluru", "address": "12 MG Road, Bangalore", "expectedValid": true },
+    { "city": "Delhi", "address": "Connaught Place, New Delhi", "expectedValid": true },
+    { "city": "Mumbai", "address": "14 Marine Drive, Bombay", "expectedValid": true },
+    { "city": "Pune", "address": "12 MG Road, Bengaluru", "expectedValid": false },
+    { "city": "Bengaluru", "address": "Koregaon Park, Pune", "expectedValid": false },
+    { "city": "Mumbai", "address": "Banjara Hills, Hyderabad", "expectedValid": false },
+    { "city": "Delhi", "address": "T Nagar, Chennai", "expectedValid": false },
+    { "city": "Chennai", "address": "ab", "expectedValid": false }
+  ],
+  "signupInvalidPayloads": [
+    {
+      "label": "city Pune with Bengaluru address",
+      "payload": {
+        "email": "mismatch@twiggy.test",
+        "password": "password123",
+        "name": "Pune Test",
+        "city": "Pune",
+        "address": "12 MG Road, Bengaluru"
+      }
+    },
+    {
+      "label": "unsupported city",
+      "payload": {
+        "email": "mars@twiggy.test",
+        "password": "password123",
+        "name": "Mars User",
+        "city": "Mars"
+      }
+    },
+    {
+      "label": "budget below minimum 50",
+      "payload": {
+        "email": "lowbudget@twiggy.test",
+        "password": "password123",
+        "name": "Low Budget",
+        "city": "Bengaluru",
+        "budget": 10
+      }
+    },
+    {
+      "label": "short password",
+      "payload": {
+        "email": "shortpw@twiggy.test",
+        "password": "123",
+        "name": "Short PW",
+        "city": "Bengaluru"
+      }
+    }
+  ],
+  "profilePatchCases": [
+    {
+      "label": "city set to Pune with Bengaluru address rejected",
+      "patch": { "city": "Pune", "address": "12 MG Road, Bengaluru" },
+      "expectedStatus": 400
+    },
+    {
+      "label": "empty city rejected",
+      "patch": { "city": "" },
+      "expectedStatus": 400
+    },
+    {
+      "label": "address mentions Delhi while profile city is Bengaluru",
+      "patch": { "address": "Connaught Place, Delhi" },
+      "expectedStatus": 400
+    },
+    {
+      "label": "budget below 50 rejected",
+      "patch": { "budget": 20 },
+      "expectedStatus": 400
+    },
+    {
+      "label": "address shorter than 5 chars rejected",
+      "patch": { "address": "MG" },
+      "expectedStatus": 400
+    },
+    {
+      "label": "city and matching Pune address accepted",
+      "patch": { "city": "Pune", "address": "18 Baner Road, Pune" },
+      "expectedStatus": 200
+    }
+  ],
+  "restaurantQueryCases": [
+    { "label": "unsupported city query", "query": "city=Atlantis", "expectedStatus": 400 },
+    { "label": "rating > 5 rejected", "query": "min_rating=6.5", "expectedStatus": 400 },
+    { "label": "negative max_price rejected", "query": "max_price=-50", "expectedStatus": 400 },
+    { "label": "non-numeric max_eta rejected", "query": "max_eta=fast", "expectedStatus": 400 },
+    { "label": "valid query returns 200", "query": "city=Bengaluru&max_price=500&min_rating=3", "expectedStatus": 200 }
+  ],
+  "dietAndAllergenBlocks": [
+    {
+      "label": "jain user blocked from non-jain Mysore Masala Dosa",
+      "profile": { "diet": "jain", "allergens": [], "city": "Bengaluru" },
+      "dishId": "D0001",
+      "expectedCode": "GUARDRAIL_DIET_BLOCK"
+    },
+    {
+      "label": "veg user blocked from nonveg Chettinad Chicken",
+      "profile": { "diet": "veg", "allergens": [], "city": "Bengaluru" },
+      "dishId": "D0002",
+      "expectedCode": "GUARDRAIL_DIET_BLOCK"
+    },
+    {
+      "label": "tree_nut allergen blocks Rava Upma",
+      "profile": { "diet": "jain", "allergens": ["tree_nut"], "city": "Bengaluru" },
+      "dishId": "D0003",
+      "expectedCode": "GUARDRAIL_ALLERGEN_BLOCK"
+    },
+    {
+      "label": "closed restaurant blocks ordering",
+      "profile": { "diet": "nonveg", "allergens": [], "city": "Bengaluru" },
+      "dishId": "D0301",
+      "expectedCode": "GUARDRAIL_RESTAURANT_CLOSED"
+    }
+  ]
+}
