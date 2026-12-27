@@ -74,12 +74,13 @@ export default function HomePage() {
   const refreshSidebar = useCallback(async () => {
     if (!token) return;
     try {
-      const [p, c, o, g, s] = await Promise.all([
+      // Run scheduled-order processing before fetching orders so triggered rows appear atomically.
+      const s = await listScheduledOrders(token);
+      const [p, c, o, g] = await Promise.all([
         fetchProfile(token),
         fetchCart(token),
         fetchOrders(token),
         listGroupOrders(token),
-        listScheduledOrders(token),
       ]);
       setProfile(p.user);
       setCart(c);
@@ -94,8 +95,8 @@ export default function HomePage() {
         initializedAnchorsRef.current = true;
         for (const sched of s.scheduledOrders) {
           seenScheduledIdsRef.current.add(sched.id);
-          if (sched.orderId) seenOrderIdsRef.current.add(sched.orderId);
           if (sched.status === "SCHEDULED" || sched.status === "PROCESSING") {
+            if (sched.orderId) seenOrderIdsRef.current.add(sched.orderId);
             nextAnchorsToAdd.push({ kind: "scheduled", id: sched.id, afterMessageCount: 0 });
           }
         }
@@ -166,15 +167,18 @@ export default function HomePage() {
   }, [token, refreshSidebar]);
 
   useEffect(() => {
-    if (
-      !token ||
-      !scheduledOrders.some((s) => s.status === "SCHEDULED" || s.status === "PROCESSING")
-    ) {
+    const hasPendingSchedule = scheduledOrders.some(
+      (s) => s.status === "SCHEDULED" || s.status === "PROCESSING",
+    );
+    const hasActiveOrder = orders.some(
+      (o) => o.status !== "DELIVERED" && o.status !== "CANCELLED",
+    );
+    if (!token || (!hasPendingSchedule && !hasActiveOrder)) {
       return;
     }
     const timer = setInterval(refreshSidebar, 5000);
     return () => clearInterval(timer);
-  }, [token, scheduledOrders, refreshSidebar]);
+  }, [token, scheduledOrders, orders, refreshSidebar]);
 
   useEffect(() => {
     const city = profile?.city || "Bengaluru";

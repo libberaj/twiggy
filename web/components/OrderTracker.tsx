@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CalendarClock, CheckCircle2, Clock, XCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -64,6 +64,8 @@ export function OrderTracker({
   const [status, setStatus] = useState<string>("PLACED");
   const [etaMinutes, setEtaMinutes] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const onOrderUpdatedRef = useRef(onOrderUpdated);
+  onOrderUpdatedRef.current = onOrderUpdated;
 
   useEffect(() => {
     const es = new EventSource(getOrderStreamUrl(orderId, token));
@@ -73,7 +75,7 @@ export function OrderTracker({
         const data = JSON.parse(event.data) as { status: string; etaMinutes?: number };
         setStatus(data.status);
         if (data.etaMinutes !== undefined) setEtaMinutes(data.etaMinutes);
-        onOrderUpdated?.();
+        onOrderUpdatedRef.current?.();
         if (data.status === "DELIVERED" || data.status === "CANCELLED") es.close();
       } catch {
         // Ignore malformed SSE chunk
@@ -82,7 +84,7 @@ export function OrderTracker({
 
     es.onerror = () => es.close();
     return () => es.close();
-  }, [orderId, token, onOrderUpdated]);
+  }, [orderId, token]);
 
   async function handleCancel() {
     setError(null);

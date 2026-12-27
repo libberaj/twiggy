@@ -164,4 +164,8 @@ test("end-to-end: avatar, welcome, fast-path greetings, copy/edit/rerun, validat
   await expect(modal).toContainText("Scheduled for:");
   await page.keyboard.press("Escape");
   await expect(modal).toBeHidden();
+
+  // 8. Reload while triggered scheduled order is still in-flight -> live tracker remains visible
+  await page.reload();
+  await expect(page.locator('[data-testid^="order-tracker-"]').first()).toBeVisible();
 });

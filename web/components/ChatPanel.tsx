@@ -160,10 +160,90 @@ export function ChatPanel({
   const orderById = new Map(orders.map((o) => [o.id, o]));
   const scheduledById = new Map(scheduledOrders.map((s) => [s.id, s]));
 
+  function parseToolResultPayload(result: unknown): Record<string, unknown> | null {
+    if (!result) return null;
+    if (typeof result === "object" && !Array.isArray(result)) {
+      const obj = result as Record<string, unknown>;
+      if (Array.isArray(obj.content)) {
+        const textPart = obj.content.find(
+          (p): p is { text?: string } => typeof p === "object" && p !== null && "text" in p,
+        );
+        if (typeof textPart?.text === "string") {
+          try {
+            return JSON.parse(textPart.text) as Record<string, unknown>;
+          } catch {
+            return obj;
+          }
+        }
+      }
+      return obj;
+    }
+    return null;
+  }
+
+  function extractTrackersForMessage(m: Message): {
+    orderTrackers: Array<{ id: string; restaurantName?: string }>;
+    scheduledTrackers: ScheduledOrderView[];
+  } {
+    const orderTrackers: Array<{ id: string; restaurantName?: string }> = [];
+    const scheduledTrackers: ScheduledOrderView[] = [];
+    const seen = new Set<string>();
+    for (const inv of m.toolInvocations ?? []) {
+      if (inv.state !== "result") continue;
+      const payload = parseToolResultPayload((inv as ToolInvocationLike).result);
+      if (!payload) continue;
+      const orderObj = payload.order as { id?: string; restaurantName?: string; restaurantId?: string } | undefined;
+      if (orderObj?.id && !seen.has(`o:${orderObj.id}`)) {
+        seen.add(`o:${orderObj.id}`);
+        const live = orderById.get(orderObj.id);
+        orderTrackers.push({
+          id: orderObj.id,
+          restaurantName: live?.restaurantName || orderObj.restaurantName || orderObj.restaurantId,
+        });
+      }
+      const schedObj = payload.scheduledOrder as Partial<ScheduledOrderView> | undefined;
+      if (schedObj?.id && schedObj.status !== "CANCELLED" && !seen.has(`s:${schedObj.id}`)) {
+        seen.add(`s:${schedObj.id}`);
+        const live = scheduledById.get(schedObj.id);
+        if (live) {
+          scheduledTrackers.push(live);
+        } else if (schedObj.dishName && schedObj.scheduledFor && schedObj.status) {
+          scheduledTrackers.push({
+            id: schedObj.id,
+            dishId: schedObj.dishId ?? "",
+            dishName: schedObj.dishName,
+            restaurantId: schedObj.restaurantId ?? "",
+            restaurantName: schedObj.restaurantName ?? "Restaurant",
+            quantity: schedObj.quantity ?? 1,
+            maxBudget: schedObj.maxBudget ?? 500,
+            totalAmount: schedObj.totalAmount ?? 0,
+            scheduledFor: schedObj.scheduledFor,
+            status: schedObj.status,
+            orderId: schedObj.orderId ?? null,
+            failureReason: schedObj.failureReason ?? null,
+          });
+        }
+      }
+    }
+    return { orderTrackers, scheduledTrackers };
+  }
+
+  const claimedByMessage = new Set<string>();
+  const messageTrackers = messages.map((m) => {
+    const extracted = extractTrackersForMessage(m);
+    for (const o of extracted.orderTrackers) claimedByMessage.add(`order:${o.id}`);
+    for (const s of extracted.scheduledTrackers) {
+      claimedByMessage.add(`scheduled:${s.id}`);
+      if (s.orderId) claimedByMessage.add(`order:${s.orderId}`);
+    }
+    return extracted;
+  });
+
   function renderAnchorsAt(slot: number, clampEnd = false) {
-    const matched = chatAnchors.filter((a) =>
-      clampEnd ? a.afterMessageCount >= slot : a.afterMessageCount === slot,
-    );
+    const matched = chatAnchors.filter((a) => {
+      if (claimedByMessage.has(`${a.kind}:${a.id}`)) return false;
+      return clampEnd ? a.afterMessageCount >= slot : a.afterMessageCount === slot;
+    });
     if (matched.length === 0) return null;
     return matched.map((anchor) => {
       if (anchor.kind === "scheduled") {
@@ -417,6 +497,23 @@ export function ChatPanel({
                 </>
               )}
             </div>
+            {messageTrackers[idx]?.scheduledTrackers.map((sched) => (
+              <ScheduledOrderTracker
+                key={`msg-sched-${m.id}-${sched.id}`}
+                scheduled={sched}
+                token={token}
+                onUpdated={onRefreshSidebar}
+              />
+            ))}
+            {messageTrackers[idx]?.orderTrackers.map((ord) => (
+              <OrderTracker
+                key={`msg-ord-${m.id}-${ord.id}`}
+                orderId={ord.id}
+                restaurantName={ord.restaurantName}
+                token={token}
+                onOrderUpdated={onRefreshSidebar}
+              />
+            ))}
             {messages.length > 0 && renderAnchorsAt(idx + 1, idx === messages.length - 1)}
           </div>
         ))}
