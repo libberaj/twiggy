@@ -3,7 +3,7 @@ services:
     name: twiggy-server
     runtime: node
     plan: free
-    buildCommand: npm install && npm run db:generate && npm --workspace=server run build
+    buildCommand: npm install --include=dev && npm run db:generate && npm --workspace=server run build
     startCommand: node server/dist/src/index.js
     healthCheckPath: /health
     envVars:
