@@ -62,7 +62,11 @@ Configure a **Streamable HTTP** MCP server:
 | **G1** | Streaming & Tool Traces | Implemented | Real-time data stream + collapsible `ToolTraceCard` badges (`MCP OK` / guardrail block codes) |
 | **G2** | Past Order Memory | Implemented | `"Order your usual"` one-click cart reload + past-order prompt context |
 | **G3** | Live Chat Tracking | Implemented | Inline `OrderTracker` (SSE) & `ScheduledOrderTracker` anchored directly under chat turns + clickable `OrderDetailModal` |
-| **Bonus** | Voice, Hinglish, Group, Weather & More | Implemented | MediaRecorder RMS VAD + Groq Whisper (`/api/transcribe`), natural TTS toggle, EN/Hinglish toggle, shared-link Group Orders, Open-Meteo weather + IST meal cues, time/delay Scheduled Orders, Copy/Edit/Re-request messages, `$0` short-message fast path |
+| **Bonus 1** | Voice Ordering & Hinglish | Implemented | Auto-VAD `MediaRecorder` + Groq Whisper (`/api/transcribe`), natural TTS output toggle, and full `EN / Hinglish` toggle |
+| **Bonus 2** | Shared-Link Group Orders | Implemented | Host generates `/group/<code>` share link; friends contribute items checked against host diet/allergens with solo-cart import & checkout |
+| **Bonus 3** | Weather & Meal Context | Implemented | Live Open-Meteo weather badge + IST time-of-day meal slot suggestions injected into Genie prompts |
+| **Extra 1** | **Scheduled Orders (Time & Budget)** | Implemented | Order ahead via IST clock (`"after 1:40 pm"`) or relative delay (`"in 5 mins"`) within `max_budget`, atomic `SCHEDULED → PROCESSING → PLACED` scheduler, countdown card transitions live into 5-step delivery SSE |
+| **Extra 2** | **UX, Validation & Cost Optimization** | Implemented | Strict city-address cross-validation, Copy/Edit/Re-request chat actions, clickable Order Detail Modal with ordered/delivered timestamps, initials avatar & warm welcome, and zero-LLM deterministic greeting fast path |
 
 ---
 
