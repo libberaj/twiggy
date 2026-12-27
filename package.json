@@ -14,6 +14,11 @@
     "db:push": "npm --workspace=server run db:push",
     "db:seed": "npm --workspace=server run db:seed",
     "test": "npm --workspace=server test",
+    "test:web": "npx tsx --test web/lib/shortReplies.test.ts",
+    "test:e2e": "playwright test",
     "eval": "npx tsx evals/run_evals.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1"
   }
 }

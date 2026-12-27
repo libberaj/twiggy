@@ -87,51 +87,63 @@ export default function HomePage() {
       setGroupOrders(g.groupOrders);
       setScheduledOrders(s.scheduledOrders);
 
-      setChatAnchors((prev) => {
-        const next = [...prev];
-        if (!initializedAnchorsRef.current) {
-          for (const sched of s.scheduledOrders) {
-            seenScheduledIdsRef.current.add(sched.id);
-            if (sched.orderId) seenOrderIdsRef.current.add(sched.orderId);
-            if (sched.status === "SCHEDULED" || sched.status === "PROCESSING") {
-              next.push({ kind: "scheduled", id: sched.id, afterMessageCount: 0 });
-            }
-          }
-          for (const ord of o.orders) {
-            const alreadySeen = seenOrderIdsRef.current.has(ord.id);
-            seenOrderIdsRef.current.add(ord.id);
-            if (!alreadySeen && ord.status !== "DELIVERED" && ord.status !== "CANCELLED") {
-              next.push({ kind: "order", id: ord.id, afterMessageCount: 0 });
-            }
-          }
-          initializedAnchorsRef.current = true;
-          return next;
-        }
+      const nextAnchorsToAdd: ChatOrderAnchor[] = [];
+      const movedScheduledIds = new Map<string, number>();
 
+      if (!initializedAnchorsRef.current) {
+        initializedAnchorsRef.current = true;
+        for (const sched of s.scheduledOrders) {
+          seenScheduledIdsRef.current.add(sched.id);
+          if (sched.orderId) seenOrderIdsRef.current.add(sched.orderId);
+          if (sched.status === "SCHEDULED" || sched.status === "PROCESSING") {
+            nextAnchorsToAdd.push({ kind: "scheduled", id: sched.id, afterMessageCount: 0 });
+          }
+        }
+        for (const ord of o.orders) {
+          const alreadySeen = seenOrderIdsRef.current.has(ord.id);
+          seenOrderIdsRef.current.add(ord.id);
+          if (!alreadySeen && ord.status !== "DELIVERED" && ord.status !== "CANCELLED") {
+            nextAnchorsToAdd.push({ kind: "order", id: ord.id, afterMessageCount: 0 });
+          }
+        }
+      } else {
         const slot = messagesCountRef.current;
         for (const sched of s.scheduledOrders) {
           if (!seenScheduledIdsRef.current.has(sched.id)) {
             seenScheduledIdsRef.current.add(sched.id);
             if (sched.orderId) seenOrderIdsRef.current.add(sched.orderId);
-            next.push({ kind: "scheduled", id: sched.id, afterMessageCount: slot });
+            nextAnchorsToAdd.push({ kind: "scheduled", id: sched.id, afterMessageCount: slot });
           } else if (sched.orderId && !seenOrderIdsRef.current.has(sched.orderId)) {
             seenOrderIdsRef.current.add(sched.orderId);
-            const idx = next.findIndex((a) => a.kind === "scheduled" && a.id === sched.id);
-            if (idx >= 0) {
-              next[idx] = { ...next[idx], afterMessageCount: slot };
-            } else {
-              next.push({ kind: "scheduled", id: sched.id, afterMessageCount: slot });
-            }
+            movedScheduledIds.set(sched.id, slot);
           }
         }
         for (const ord of o.orders) {
           if (!seenOrderIdsRef.current.has(ord.id)) {
             seenOrderIdsRef.current.add(ord.id);
-            next.push({ kind: "order", id: ord.id, afterMessageCount: slot });
+            nextAnchorsToAdd.push({ kind: "order", id: ord.id, afterMessageCount: slot });
           }
         }
-        return next;
-      });
+      }
+
+      if (nextAnchorsToAdd.length > 0 || movedScheduledIds.size > 0) {
+        setChatAnchors((prev) => {
+          const seen = new Set(prev.map((a) => `${a.kind}:${a.id}`));
+          const next = prev.map((a) =>
+            a.kind === "scheduled" && movedScheduledIds.has(a.id)
+              ? { ...a, afterMessageCount: movedScheduledIds.get(a.id)! }
+              : a,
+          );
+          for (const item of nextAnchorsToAdd) {
+            const key = `${item.kind}:${item.id}`;
+            if (!seen.has(key)) {
+              seen.add(key);
+              next.push(item);
+            }
+          }
+          return next;
+        });
+      }
     } catch {
       // Token may have expired
     }
