@@ -224,3 +224,28 @@ export async function checkoutGroupOrder(
     body: JSON.stringify({ high_value_confirmed: highValueConfirmed }),
   });
 }
+
+export interface ScheduledOrderView {
+  id: string;
+  dishId: string;
+  dishName: string;
+  restaurantId: string;
+  restaurantName: string;
+  quantity: number;
+  maxBudget: number;
+  totalAmount: number;
+  scheduledFor: string;
+  status: "SCHEDULED" | "PROCESSING" | "PLACED" | "FAILED" | "CANCELLED";
+  orderId: string | null;
+  failureReason: string | null;
+}
+
+export async function listScheduledOrders(token: string) {
+  return apiFetch<{ scheduledOrders: ScheduledOrderView[] }>("/api/scheduled-orders", token);
+}
+
+export async function cancelScheduledOrderApi(token: string, id: string) {
+  return apiFetch<{ scheduledOrder: ScheduledOrderView }>(`/api/scheduled-orders/${id}/cancel`, token, {
+    method: "POST",
+  });
+}

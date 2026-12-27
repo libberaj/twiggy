@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Copy, ExternalLink, RotateCcw, ShoppingBag, Trash2, User, Users } from "lucide-react";
+import { Clock, Copy, ExternalLink, RotateCcw, ShoppingBag, Trash2, User, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,6 +11,7 @@ import {
   CITIES,
   DIETS,
   addCartToGroupOrder,
+  cancelScheduledOrderApi,
   checkoutGroupOrder,
   clearUserCart,
   createGroupOrder,
@@ -21,6 +22,7 @@ import {
   type DietType,
   type GroupOrderView,
   type OrderView,
+  type ScheduledOrderView,
   type UserProfile,
 } from "@/lib/api";
 
@@ -30,6 +32,7 @@ export function RightPanel({
   cart,
   orders,
   groupOrders,
+  scheduledOrders,
   onRefresh,
   onOrderUsual,
 }: {
@@ -38,6 +41,7 @@ export function RightPanel({
   cart: CartView | null;
   orders: OrderView[];
   groupOrders: GroupOrderView[];
+  scheduledOrders: ScheduledOrderView[];
   onRefresh: () => void;
   onOrderUsual: (order: OrderView) => void;
 }) {
@@ -386,6 +390,56 @@ export function RightPanel({
           )}
         </CardContent>
       </Card>
+
+      {scheduledOrders.length > 0 && (
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="flex items-center gap-2">
+              <Clock className="h-4 w-4 text-primary" /> Scheduled Orders
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2 text-xs">
+            {scheduledOrders.slice(0, 5).map((s) => (
+              <div key={s.id} className="rounded-lg border border-border bg-background/70 p-2 space-y-1">
+                <div className="flex items-center justify-between font-medium">
+                  <span>
+                    {s.quantity}x {s.dishName}
+                  </span>
+                  <span>₹{s.totalAmount}</span>
+                </div>
+                <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                  <span>
+                    {s.restaurantName} ·{" "}
+                    {new Date(s.scheduledFor).toLocaleTimeString([], {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <Badge variant={s.status === "FAILED" ? "destructive" : "secondary"}>
+                      {s.status}
+                    </Badge>
+                    {s.status === "SCHEDULED" && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={async () => {
+                          await cancelScheduledOrderApi(token, s.id);
+                          onRefresh();
+                        }}
+                      >
+                        Cancel
+                      </Button>
+                    )}
+                  </div>
+                </div>
+                {s.failureReason && <div className="text-[11px] text-red-400">{s.failureReason}</div>}
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
     </aside>
   );
 }

@@ -10,10 +10,12 @@ import {
   fetchOrders,
   fetchProfile,
   listGroupOrders,
+  listScheduledOrders,
   updateCartItem,
   type CartView,
   type GroupOrderView,
   type OrderView,
+  type ScheduledOrderView,
   type UserProfile,
 } from "@/lib/api";
 
@@ -23,6 +25,7 @@ export default function HomePage() {
   const [cart, setCart] = useState<CartView | null>(null);
   const [orders, setOrders] = useState<OrderView[]>([]);
   const [groupOrders, setGroupOrders] = useState<GroupOrderView[]>([]);
+  const [scheduledOrders, setScheduledOrders] = useState<ScheduledOrderView[]>([]);
   const [weatherLabel, setWeatherLabel] = useState<string | null>(null);
   const [voiceOutput, setVoiceOutput] = useState(false);
   const [hinglish, setHinglish] = useState(false);
@@ -66,16 +69,18 @@ export default function HomePage() {
   const refreshSidebar = useCallback(async () => {
     if (!token) return;
     try {
-      const [p, c, o, g] = await Promise.all([
+      const [p, c, o, g, s] = await Promise.all([
         fetchProfile(token),
         fetchCart(token),
         fetchOrders(token),
         listGroupOrders(token),
+        listScheduledOrders(token),
       ]);
       setProfile(p.user);
       setCart(c);
       setOrders(o.orders);
       setGroupOrders(g.groupOrders);
+      setScheduledOrders(s.scheduledOrders);
     } catch {
       // Token may have expired
     }
@@ -92,6 +97,12 @@ export default function HomePage() {
       refreshSidebar();
     }
   }, [token, refreshSidebar]);
+
+  useEffect(() => {
+    if (!token || !scheduledOrders.some((s) => s.status === "SCHEDULED")) return;
+    const timer = setInterval(refreshSidebar, 5000);
+    return () => clearInterval(timer);
+  }, [token, scheduledOrders, refreshSidebar]);
 
   useEffect(() => {
     const city = profile?.city || "Bengaluru";
@@ -175,6 +186,7 @@ export default function HomePage() {
         cart={cart}
         orders={orders}
         groupOrders={groupOrders}
+        scheduledOrders={scheduledOrders}
         onRefresh={refreshSidebar}
         onOrderUsual={handleOrderUsual}
       />

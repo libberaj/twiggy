@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import { createApp } from "../src/app.js";
 import { prisma } from "../src/lib/prisma.js";
+import { processDueScheduledOrders } from "../src/services/scheduler.js";
 
 let baseUrl = "";
 let server: ReturnType<ReturnType<typeof createApp>["listen"]>;
@@ -331,4 +332,39 @@ test("group order shared link flow enforces guardrails and host checkout", async
   const { order } = (await okCheckout.json()) as { order: { status: string; totalAmount: number } };
   assert.equal(order.status, "PLACED");
   assert.equal(order.totalAmount, 1029);
+});
+
+test("scheduled orders enforce budget/guardrails and execute automatically when due", async () => {
+  const token = await getEvalToken({ diet: "veg", allergens: ["peanut"], city: "Bengaluru", budget: 500 });
+
+  // Exceeds budget (D0001 costs ₹343, max_budget=200) -> rejected
+  const overBudget = await fetch(`${baseUrl}/api/scheduled-orders`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ dish_id: "D0001", quantity: 1, delay_minutes: 5, max_budget: 200 }),
+  });
+  assert.equal(overBudget.status, 400);
+
+  // Schedule D0001 for ~300ms from now within budget
+  const schedRes = await fetch(`${baseUrl}/api/scheduled-orders`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ dish_id: "D0001", quantity: 1, delay_minutes: 0.005, max_budget: 400 }),
+  });
+  assert.equal(schedRes.status, 201);
+  const { scheduledOrder } = (await schedRes.json()) as { scheduledOrder: { id: string } };
+
+  await new Promise((r) => setTimeout(r, 450));
+  const placedCount = await processDueScheduledOrders();
+  assert.ok(placedCount >= 1);
+
+  const listRes = await fetch(`${baseUrl}/api/scheduled-orders`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listData = (await listRes.json()) as {
+    scheduledOrders: Array<{ id: string; status: string; orderId: string | null }>;
+  };
+  const updated = listData.scheduledOrders.find((s) => s.id === scheduledOrder.id);
+  assert.equal(updated?.status, "PLACED");
+  assert.ok(updated?.orderId);
 });

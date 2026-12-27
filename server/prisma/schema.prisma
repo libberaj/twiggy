@@ -37,10 +37,11 @@ model User {
   budget       Int      @default(500)
   createdAt    DateTime @default(now())
 
-  cartItems     CartItem[]
-  confirmations OrderConfirmation[]
-  orders        Order[]
-  groupOrders   GroupOrder[]
+  cartItems       CartItem[]
+  confirmations   OrderConfirmation[]
+  orders          Order[]
+  groupOrders     GroupOrder[]
+  scheduledOrders ScheduledOrder[]
 }
 
 model Restaurant {
@@ -56,9 +57,10 @@ model Restaurant {
   isOpen      Boolean
   priceBand   Int
 
-  dishes      Dish[]
-  orders      Order[]
-  groupOrders GroupOrder[]
+  dishes          Dish[]
+  orders          Order[]
+  groupOrders     GroupOrder[]
+  scheduledOrders ScheduledOrder[]
 }
 
 model Dish {
@@ -76,6 +78,7 @@ model Dish {
   restaurant      Restaurant       @relation(fields: [restaurantId], references: [id])
   cartItems       CartItem[]
   groupOrderItems GroupOrderItem[]
+  scheduledOrders ScheduledOrder[]
 }
 
 model CartItem {
@@ -148,4 +151,22 @@ model GroupOrderItem {
   dish       Dish       @relation(fields: [dishId], references: [id])
 
   @@unique([groupOrderId, addedByName, dishId])
+}
+
+model ScheduledOrder {
+  id            String   @id @default(cuid())
+  userId        String
+  dishId        String
+  restaurantId  String
+  quantity      Int      @default(1)
+  maxBudget     Int
+  scheduledFor  DateTime
+  status        String   @default("SCHEDULED") // SCHEDULED | PROCESSING | PLACED | FAILED | CANCELLED
+  orderId       String?
+  failureReason String?
+  createdAt     DateTime @default(now())
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dish       Dish       @relation(fields: [dishId], references: [id])
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id])
 }

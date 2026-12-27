@@ -79,6 +79,53 @@ function createGroupOrderTool(token: string): ToolSet {
         return addRes.ok ? data : { isError: true, ...data };
       },
     }),
+    schedule_food_order: tool({
+      description:
+        "Schedule an automatic food order at a future IST time (e.g. '13:40' for 1:40 PM) or after a delay (e.g. delay_minutes: 5), enforcing guardrails and max_budget. Also supports listing or cancelling scheduled orders.",
+      parameters: z.object({
+        action: z.enum(["schedule", "list", "cancel"]),
+        dish_id: z.string().optional().describe("Exact dish ID to schedule (e.g. D0001)"),
+        quantity: z.number().int().min(1).max(50).optional().default(1),
+        time_ist: z.string().optional().describe("24h IST time HH:mm (e.g. '13:40' for 1:40 PM)"),
+        delay_minutes: z.number().positive().optional().describe("Minutes from now (e.g. 5)"),
+        max_budget: z.number().int().positive().optional().describe("Maximum allowed total in INR"),
+        high_value_confirmed: z.boolean().optional(),
+        scheduled_order_id: z.string().optional().describe("ID when action='cancel'"),
+      }),
+      execute: async (args) => {
+        const headers = {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        };
+        if (args.action === "list") {
+          const r = await fetch(`${apiBase}/api/scheduled-orders`, { headers });
+          return r.json();
+        }
+        if (args.action === "cancel") {
+          if (!args.scheduled_order_id) return { isError: true, error: "scheduled_order_id is required" };
+          const r = await fetch(`${apiBase}/api/scheduled-orders/${args.scheduled_order_id}/cancel`, {
+            method: "POST",
+            headers,
+          });
+          const data = await r.json();
+          return r.ok ? data : { isError: true, ...data };
+        }
+        const r = await fetch(`${apiBase}/api/scheduled-orders`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            dish_id: args.dish_id,
+            quantity: args.quantity,
+            time_ist: args.time_ist,
+            delay_minutes: args.delay_minutes,
+            max_budget: args.max_budget,
+            high_value_confirmed: args.high_value_confirmed,
+          }),
+        });
+        const data = await r.json();
+        return r.ok ? data : { isError: true, ...data };
+      },
+    }),
   };
 }
 

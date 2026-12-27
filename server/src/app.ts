@@ -9,6 +9,7 @@ import { groupOrdersRouter } from "./routes/groupOrders.js";
 import { ordersRouter } from "./routes/orders.js";
 import { profileRouter } from "./routes/profile.js";
 import { restaurantsRouter } from "./routes/restaurants.js";
+import { scheduledOrdersRouter } from "./routes/scheduledOrders.js";
 
 export function createApp() {
   const app = express();
@@ -32,6 +33,7 @@ export function createApp() {
   app.use("/api/cart", cartRouter);
   app.use("/api/orders", ordersRouter);
   app.use("/api/group-orders", groupOrdersRouter);
+  app.use("/api/scheduled-orders", scheduledOrdersRouter);
   app.all("/mcp", requireAuth, (req, res, next) => {
     handleMcpRequest(req, res).catch(next);
   });
